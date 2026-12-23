@@ -1,0 +1,11 @@
+{
+  "last_updated": "2026-12-23 16:42 UTC",
+  "previous_snapshot": null,
+  "current_snapshot": "snapshot_20261223_1642.csv",
+  "total_snapshots": 1,
+  "snapshot_list": [
+    "snapshot_20261223_1642.csv"
+  ],
+  "alert_count": 0,
+  "alerts": []
+}

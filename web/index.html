@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DegradomeAtlas — To Degrade or to Inhibit?</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>DegradomeAtlas <span style="font-weight:400;color:var(--accent-2);font-size:0.95rem;">— To Degrade or to Inhibit?</span></h1>
+      <span>Open Targets v4 × DepMap CRISPR × GTEx v8 54组织 E3 矩阵 × ClinicalTrials.gov v2</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+      <span class="badge-live"><span class="badge-dot"></span><span id="lastUpdatedBadge">Loading...</span></span>
+      <nav class="tabs">
+        <button class="active" data-tab="explorer">靶点挖掘总览</button>
+        <button data-tab="e3">E3 组织热图与减毒配对</button>
+        <button data-tab="dossiers">Top 5 立项档案</button>
+        <button data-tab="tracker">自动化追踪与告警</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1: TARGET EXPLORER -->
+    <section id="tab-explorer" class="tab-panel active">
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="card">
+        <div class="ta-pills" id="taPills"></div>
+        <div class="filter-row">
+          <div class="filter-group">
+            <label>关键词检索（基因名 / 蛋白名）</label>
+            <input type="text" id="searchInput" placeholder="如 ERBB3, SOS1, TYK2, TGFBR1..." />
+          </div>
+          <div class="filter-group">
+            <label>竞争格局</label>
+            <select id="tierFilter">
+              <option value="ALL">全部格局</option>
+              <option value="NON_BENCHMARK" selected>仅蓝海 + 早期（尚无临床降解剂）</option>
+              <option value="Blue-Ocean Whitespace">仅纯蓝海（无报道）</option>
+              <option value="Emerging (Preclinical Degrader)">仅早期（临床前）</option>
+              <option value="Benchmark (Clinical Degrader)">临床降解标杆</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>推荐降解模态</label>
+            <select id="modalityFilter">
+              <option value="ALL">全部模态</option>
+              <option value="UPS">胞内 UPS (PROTAC / 分子胶)</option>
+              <option value="eTPD">胞外/膜 eTPD (LYTAC / MoDE-A / AbTAC)</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>DepMap 选择性</label>
+            <select id="depmapFilter">
+              <option value="ALL">全部</option>
+              <option value="Selective">Selective Dependency (理想)</option>
+              <option value="Niche">Niche/Context</option>
+              <option value="Non-Essential">Non-Essential (2D 增殖安全)</option>
+              <option value="EXCLUDE_PAN">排除 Pan-Essential 高毒靶点</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label>最低 DPS_v3：<span id="dpsValLabel">0.50</span></label>
+            <input type="range" id="dpsSlider" min="0" max="0.95" step="0.05" value="0.50" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>靶点优先级散点图（X: Open Targets 综合/遗传得分 ｜ Y: DPS_v3 ｜ 气泡大小: 结构域复杂度）</span>
+          <span style="font-size:0.78rem;color:var(--muted);">
+            <span class="pill pill-blue">蓝色: UPS (PROTAC/分子胶)</span>
+            <span class="pill pill-cyan">青色: eTPD (LYTAC/AbTAC)</span>
+            ｜ 点击气泡或表格行查看详情
+          </span>
+        </div>
+        <div class="scatter-wrap">
+          <svg id="scatterSvg" viewBox="0 0 1100 320"></svg>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>筛选结果列表（共 <span id="resultCount">0</span> 个靶点）</span>
+          <button id="exportCsvBtn" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:0.8rem;">导出当前筛选 CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-sort="rank_in_ta">领域排名</th>
+                <th data-sort="ta_label">治疗领域</th>
+                <th data-sort="symbol">靶点</th>
+                <th data-sort="DPS_v3">DPS_v3 ▼</th>
+                <th data-sort="competitive_tier">竞争格局</th>
+                <th data-sort="recommended_modality">推荐模态</th>
+                <th data-sort="recommended_E3_or_receptor">最优 E3 / 受体</th>
+                <th data-sort="e3_window_log2fc">E3 窗口(log2FC)</th>
+                <th data-sort="depmap_n_dep">DepMap 选择性</th>
+                <th data-sort="ct_inhibitor_failed">抑制剂临床(终止)</th>
+                <th data-sort="ct_degrader_total">降解剂临床</th>
+              </tr>
+            </thead>
+            <tbody id="targetTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: E3 TISSUE HEATMAP & ORGAN CALCULATOR -->
+    <section id="tab-e3" class="tab-panel">
+      <div class="card">
+        <div class="card-title">自定义“病灶器官 vs 减毒保护器官” E3 连接酶配对计算器（GTEx v8 实测 TPM）</div>
+        <div class="calc-grid">
+          <div class="filter-group">
+            <label>选择病灶目标器官（Disease Organ，要求表达高）</label>
+            <select id="diseaseOrganSelect"></select>
+          </div>
+          <div class="filter-group">
+            <label>选择需规避毒性的保护器官（Toxicity-Sparing Organ，要求表达低）</label>
+            <select id="toxOrganSelect"></select>
+          </div>
+        </div>
+        <div class="e3-rank-list" id="e3RankList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>GTEx v8 全 54 个人体组织 × 12 个可配体化 E3 连接酶 + ASGR1 表达热图（中位 TPM）</span>
+          <input type="text" id="tissueSearch" placeholder="过滤组织，如 Brain, Liver, Heart, Blood..." style="width:260px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:0.82rem;" />
+        </div>
+        <div class="table-wrap">
+          <table class="heatmap-table" id="e3HeatmapTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TOP 5 DOSSIERS -->
+    <section id="tab-dossiers" class="tab-panel">
+      <div class="dossier-grid" id="dossierGrid"></div>
+    </section>
+
+    <!-- TAB 4: AUTOMATED TRACKER & ALERTS -->
+    <section id="tab-tracker" class="tab-panel">
+      <div class="kpi-grid" id="trackerKpiGrid"></div>
+      <div class="card">
+        <div class="card-title">最新竞争格局与临床变动告警（Snapshot Diff）</div>
+        <div id="alertsContainer"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">如何开启全自动定期追踪（CLI & Cron 定时任务）</div>
+        <p style="font-size:0.88rem;color:var(--muted);margin-bottom:8px;">
+          项目内置 <code>run_tracker.py</code>，每次运行会自动重新拉取 Open Targets、UniProt、DepMap、GTEx v8 与 ClinicalTrials.gov 最新数据，归档时间戳快照至 <code>output/history/</code>，自动检测新增临床降解剂、抑制剂终止临床与 DPS 变动，并无缝刷新本网页数据。
+        </p>
+        <pre class="cmd"># 1. 手动触发一次全量实时数据刷新与告警检测
+python3 /Users/songyang/.gemini/antigravity/scratch/tpd-target-miner/run_tracker.py
+
+# 2. 设置 macOS 每周一早上 8:00 自动刷新追踪（crontab -e）
+0 8 * * 1 /usr/bin/env python3 /Users/songyang/.gemini/antigravity/scratch/tpd-target-miner/run_tracker.py >> /Users/songyang/.gemini/antigravity/scratch/tpd-target-miner/output/tracker.log 2>&1</pre>
+      </div>
+    </section>
+  </main>
+
+  <div class="scatter-tooltip" id="scatterTooltip"></div>
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="detailDrawer"></aside>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,448 @@
+(function () {
+  const DATA = window.TPD_DATA;
+  if (!DATA) {
+    document.body.innerHTML = "<h2 style='padding:40px;color:#fff'>未找到 data.js，请先运行 python3 run_tracker.py --build-web-only</h2>";
+    return;
+  }
+
+  const state = {
+    ta: "ALL",
+    search: "",
+    tier: "NON_BENCHMARK",
+    modality: "ALL",
+    depmap: "ALL",
+    minDps: 0.50,
+    sortKey: "DPS_v3",
+    sortAsc: false,
+  };
+
+  // Top 5 Curated Dossiers embedded cleanly for instant reading
+  const DOSSIERS = [
+    {
+      priority: "P0",
+      symbol: "TGFBR1 (ALK5)",
+      ta: "MASH 肝纤维化 / 心血管",
+      dps: "0.905 / 0.972",
+      modality: "肝靶向 eTPD (ASGR1-LYTAC / MoDE-A)",
+      e3: "ASGR1 (肝 408.8 vs 心 0.2 TPM, log2FC +8.31)",
+      pain: "口服系统性 ALK5 抑制剂（Galunisertib）因严重心脏瓣膜病变/主动脉瘤毒性被迫间歇给药，无法满足慢性肝纤维化持续逆转需求。",
+      why: "利用 ASGR1 超过 2,000 倍的肝/心表达差值，仅在肝脏局部触发 TGFBR1 溶酶体降解，彻底绕开心脏瓣膜毒性，复活抗纤维化第一总开关。",
+      killer: "人肝细胞/HSC 共培养 vs 人瓣膜间质细胞：肝脏 p-Smad2/3 抑制 >80%，同时心脏瓣膜 TGFBR1 蛋白变化 <15%，28 天动物毒理零瓣膜病变。",
+    },
+    {
+      priority: "P0",
+      symbol: "ERBB3 (HER3)",
+      ta: "肿瘤学（耐药总枢纽）",
+      dps: "0.905",
+      modality: "共价 PROTAC (Cys721) 或膜蛋白 AbTAC/LYTAC",
+      e3: "DCAF16 (+1.96) / 膜溶酶体路由",
+      pain: "典型假激酶（Pseudokinase），缺乏有效 ATP 催化口袋，传统小分子激酶抑制剂无从下手；单抗难以阻止膜上残留蛋白的非配体依赖异源二聚。",
+      why: "DepMap 100 株肿瘤选择性依赖（min -2.88）。彻底清除 HER3 物理支架后，直接拆毁 EGFR/HER2/c-MET 激活 PI3K/AKT 的逃逸总枢纽。",
+      killer: "奥希替尼耐药肺癌（PC9-OR）：24h Dmax >85%，较阻断单抗对 p-AKT(S473) 压制深度提升 ≥50%，显著恢复联合凋亡。",
+    },
+    {
+      priority: "P1",
+      symbol: "TYK2（对照 IRAK1）",
+      ta: "自身免疫与炎症 (I&I)",
+      dps: "0.874",
+      modality: "口服高选择性 PROTAC（JH2 弹头）",
+      e3: "DCAF15（血/免疫 32.2 vs 肝 9.7 / 心 11.2, +1.59）",
+      pain: "JH1 抑制剂易脱靶 JAK1/2/3 引发黑框毒性；已上市 JH2 变构抑制剂 Deucravacitinib 保留蛋白实体，未能消除 TYK2 的非催化受体稳定支架功能。",
+      why: "Open Targets 遗传分 0.98 顶配验证。JH2 弹头 + 三元复合物实现 >1000× JAK 选择性，同步清零催化与支架信号，冲击 IBD/SLE 深度缓解。",
+      killer: "原代 PBMC（强 IL-23/IFN-α 刺激）：JAK1/2/3 蛋白零降解，下游 CXCL10/IL-17F 压制深度显著优于高剂量 Deucravacitinib。",
+    },
+    {
+      priority: "P1",
+      symbol: "SOS1",
+      ta: "泛 KRAS 突变肿瘤",
+      dps: "0.954",
+      modality: "口服 PROTAC / 分子胶",
+      e3: "DCAF16 (+1.96) / VHL",
+      pain: "传统 KRAS-SOS1 PPI 抑制剂需高浓度持续占据浅表界面，临床单药疗效受限（3 项临床中 2 项终止），且残留的 12 结构域支架易引发上游 RTK 反弹。",
+      why: "DepMap 195 株肿瘤选择性依赖（min -2.16），现有纳摩尔喹唑啉弹头成熟易改造；催化清除 SOS1 同步瓦解 GRB2-SOS1-RAS 信号小体。",
+      killer: "KRAS G12C 耐药株（H358-SR）3D 球体：PROTAC 较手性失活异构体 IC50 提升 ≥10 倍，洗脱 24h 后 p-ERK 反弹显著延迟。",
+    },
+    {
+      priority: "P2",
+      symbol: "CSF1R",
+      ta: "CNS 神经退行性 / 神经炎症",
+      dps: "0.849",
+      modality: "脑穿透低 MW 降解剂 / 小胶质细胞 AbTAC",
+      e3: "CRBN（脑 20.3 vs 肝 9.8 / 血 8.8, +1.10）",
+      pain: "小分子抑制剂（Pexidartinib）入脑率低且需高全身暴露，导致肝脏枯否细胞耗竭与严重肝毒性黑框警告（临床 34 项中 8 项终止）。",
+      why: "借由 CRBN 脑/肝表达梯度与事件驱动低剂量特性，实现脑内小胶质细胞脉冲式重置，显著降低外周肝脏枯否细胞损伤并剥离 c-KIT/PDGFR 脱靶。",
+      killer: "小鼠 PK/PD：脑/血比 Kp,uu >0.3；脑小胶质细胞 CSF1R 降解 >70% 时，肝脏枯否细胞耗竭 <20% 且 ALT/AST 无异常升高。",
+    },
+  ];
+
+  // 1. Navigation Tabs
+  document.querySelectorAll("nav.tabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  // Update header badge
+  document.getElementById("lastUpdatedBadge").textContent = "更新于 " + (DATA.meta.last_updated || "Unknown");
+
+  // 2. Build KPIs
+  function renderKPIs() {
+    const all = DATA.targets;
+    const ws = all.filter((t) => t.competitive_tier === "Blue-Ocean Whitespace");
+    const em = all.filter((t) => t.competitive_tier.startsWith("Emerging"));
+    const bm = all.filter((t) => t.competitive_tier.startsWith("Benchmark"));
+    const avgDps = (all.reduce((s, x) => s + Number(x.DPS_v3 || 0), 0) / Math.max(1, all.length)).toFixed(3);
+
+    document.getElementById("kpiGrid").innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">追踪靶点总数 (5大领域)</div><div class="kpi-value">${all.length}</div><div class="kpi-sub">已通过作用方向与 LOF 质控</div></div>
+      <div class="kpi-card"><div class="kpi-label">纯蓝海靶点 (无降解报道)</div><div class="kpi-value" style="color:var(--green)">${ws.length}</div><div class="kpi-sub">临床前早期 Emerging: ${em.length} 个</div></div>
+      <div class="kpi-card"><div class="kpi-label">临床降解标杆 (校准集)</div><div class="kpi-value" style="color:var(--purple)">${bm.length}</div><div class="kpi-sub">用于验证 DPS 模型准确性</div></div>
+      <div class="kpi-card"><div class="kpi-label">全库平均 DPS_v3</div><div class="kpi-value" style="color:var(--accent-2)">${avgDps}</div><div class="kpi-sub">融合 DepMap + GTEx v8 E3 窗口</div></div>
+    `;
+  }
+
+  // 3. Build TA Pills
+  function renderTaPills() {
+    const tas = [{ key: "ALL", label: "全部治疗领域" }];
+    const seen = new Set();
+    DATA.targets.forEach((t) => {
+      if (!seen.has(t.ta_key)) {
+        seen.add(t.ta_key);
+        tas.push({ key: t.ta_key, label: t.ta_label });
+      }
+    });
+    const container = document.getElementById("taPills");
+    container.innerHTML = tas
+      .map((ta) => `<button class="ta-pill ${ta.key === state.ta ? "active" : ""}" data-ta="${ta.key}">${ta.label}</button>`)
+      .join("");
+    container.querySelectorAll(".ta-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.ta = btn.dataset.ta;
+        renderTaPills();
+        renderExplorer();
+      });
+    });
+  }
+
+  function getFilteredTargets() {
+    return DATA.targets
+      .filter((t) => {
+        if (state.ta !== "ALL" && t.ta_key !== state.ta) return false;
+        if (state.tier === "NON_BENCHMARK" && t.competitive_tier.startsWith("Benchmark")) return false;
+        else if (state.tier !== "ALL" && state.tier !== "NON_BENCHMARK" && t.competitive_tier !== state.tier) return false;
+        if (state.modality === "UPS" && !t.recommended_modality.startsWith("UPS")) return false;
+        if (state.modality === "eTPD" && !t.recommended_modality.startsWith("eTPD")) return false;
+        if (state.depmap === "EXCLUDE_PAN" && String(t.depmap_selectivity_class).startsWith("Pan-Essential")) return false;
+        else if (state.depmap !== "ALL" && state.depmap !== "EXCLUDE_PAN" && !String(t.depmap_selectivity_class).startsWith(state.depmap)) return false;
+        if (Number(t.DPS_v3) < state.minDps) return false;
+        if (state.search) {
+          const q = state.search.toLowerCase();
+          if (!String(t.symbol).toLowerCase().includes(q) && !String(t.name).toLowerCase().includes(q) && !String(t.recommended_E3_or_receptor).toLowerCase().includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const va = a[state.sortKey];
+        const vb = b[state.sortKey];
+        if (typeof va === "number" && typeof vb === "number") return state.sortAsc ? va - vb : vb - va;
+        return state.sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+      });
+  }
+
+  // 4. Interactive SVG Scatter Plot
+  function renderScatter(rows) {
+    const svg = document.getElementById("scatterSvg");
+    const tooltip = document.getElementById("scatterTooltip");
+    const W = 1100, H = 320, padL = 55, padR = 25, padT = 20, padB = 40;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+
+    let html = "";
+    // Grid lines
+    for (let i = 0; i <= 5; i++) {
+      const y = padT + (plotH * i) / 5;
+      const yVal = (1.0 - 0.12 * i).toFixed(2);
+      html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1f2d52" stroke-dasharray="3,3" />`;
+      html += `<text x="${padL - 8}" y="${y + 4}" fill="#93a4cc" font-size="11" text-anchor="end">${yVal}</text>`;
+    }
+    for (let i = 0; i <= 5; i++) {
+      const x = padL + (plotW * i) / 5;
+      const xVal = (0.2 * i).toFixed(1);
+      html += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}" stroke="#1f2d52" stroke-dasharray="3,3" />`;
+      html += `<text x="${x}" y="${H - 18}" fill="#93a4cc" font-size="11" text-anchor="middle">${xVal}</text>`;
+    }
+    html += `<text x="${padL + plotW / 2}" y="${H - 3}" fill="#93a4cc" font-size="12" text-anchor="middle">Open Targets 综合/遗传关联得分</text>`;
+    html += `<text x="14" y="${padT + plotH / 2}" fill="#93a4cc" font-size="12" text-anchor="middle" transform="rotate(-90 14 ${padT + plotH / 2})">DPS_v3 优先级得分</text>`;
+
+    rows.forEach((r, idx) => {
+      const xScore = Math.max(Number(r.ot_genetics_score || 0), Number(r.ot_overall_score || 0));
+      const yScore = Number(r.DPS_v3 || 0);
+      const cx = padL + Math.min(1, Math.max(0, xScore)) * plotW;
+      const cy = padT + Math.min(1, Math.max(0, (1.0 - yScore) / 0.6)) * plotH;
+      const radius = Math.max(5, Math.min(15, 4 + Number(r.n_domains || 2) * 0.55));
+      const isEtpd = String(r.recommended_modality).startsWith("eTPD");
+      const fill = isEtpd ? "rgba(34, 211, 238, 0.72)" : "rgba(79, 140, 255, 0.72)";
+      const stroke = isEtpd ? "#67e8f9" : "#93c5fd";
+      html += `<circle class="pt" data-idx="${idx}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="1.3" style="cursor:pointer" />`;
+      if (idx < 14) {
+        html += `<text x="${(cx + radius + 3).toFixed(1)}" y="${(cy + 3).toFixed(1)}" fill="#e2e8f0" font-size="10.5" pointer-events="none">${r.symbol}</text>`;
+      }
+    });
+
+    svg.innerHTML = html;
+    svg.querySelectorAll("circle.pt").forEach((el) => {
+      const r = rows[Number(el.dataset.idx)];
+      el.addEventListener("mousemove", (e) => {
+        tooltip.style.display = "block";
+        tooltip.style.left = e.clientX + 14 + "px";
+        tooltip.style.top = e.clientY + 14 + "px";
+        tooltip.innerHTML = `<strong>${r.symbol}</strong> (${r.ta_label})<br/>DPS_v3: <b>${Number(r.DPS_v3).toFixed(3)}</b> ｜ 结构域: ${r.n_domains}<br/>模态: ${r.recommended_modality}<br/>最优E3: ${r.recommended_E3_or_receptor} (${Number(r.e3_window_log2fc) >= 0 ? "+" : ""}${r.e3_window_log2fc})`;
+      });
+      el.addEventListener("mouseleave", () => (tooltip.style.display = "none"));
+      el.addEventListener("click", () => openDrawer(r));
+    });
+  }
+
+  // 5. Render Table & Drawer
+  function renderExplorer() {
+    const rows = getFilteredTargets();
+    document.getElementById("resultCount").textContent = rows.length;
+    renderScatter(rows);
+
+    const tbody = document.getElementById("targetTableBody");
+    tbody.innerHTML = rows
+      .map((r, i) => {
+        const tierBadge = r.competitive_tier.startsWith("Blue-Ocean")
+          ? `<span class="pill pill-green">纯蓝海</span>`
+          : r.competitive_tier.startsWith("Emerging")
+          ? `<span class="pill pill-amber">临床前</span>`
+          : `<span class="pill pill-purple">临床标杆</span>`;
+        const modBadge = r.recommended_modality.startsWith("eTPD")
+          ? `<span class="pill pill-cyan">eTPD</span>`
+          : `<span class="pill pill-blue">UPS</span>`;
+        const dmCls = String(r.depmap_selectivity_class || "");
+        const dmColor = dmCls.startsWith("Pan-Essential") ? "pill-red" : dmCls.startsWith("Selective") ? "pill-green" : "pill-blue";
+        const l2 = Number(r.e3_window_log2fc || 0);
+        return `<tr data-idx="${i}">
+          <td>#${r.rank_in_ta}</td>
+          <td style="color:var(--muted)">${r.ta_label.split(" ")[0]}</td>
+          <td><strong>${r.symbol}</strong></td>
+          <td><strong style="color:var(--accent-2)">${Number(r.DPS_v3).toFixed(3)}</strong></td>
+          <td>${tierBadge}</td>
+          <td>${modBadge}</td>
+          <td>${r.recommended_E3_or_receptor}</td>
+          <td style="color:${l2 >= 1.5 ? "#34d399" : "#93c5fd"}">${l2 >= 0 ? "+" : ""}${l2.toFixed(2)}</td>
+          <td><span class="pill ${dmColor}">${dmCls.split(" ")[0]} (${r.depmap_n_dep || 0}株)</span></td>
+          <td>${r.ct_inhibitor_total} <span style="color:#fca5a5">(${r.ct_inhibitor_failed})</span></td>
+          <td>${r.ct_degrader_total}</td>
+        </tr>`;
+      })
+      .join("");
+
+    tbody.querySelectorAll("tr").forEach((tr) => {
+      tr.addEventListener("click", () => openDrawer(rows[Number(tr.dataset.idx)]));
+    });
+  }
+
+  function openDrawer(r) {
+    const drawer = document.getElementById("detailDrawer");
+    const backdrop = document.getElementById("drawerBackdrop");
+    const bar = (label, val) => `
+      <div class="bar-row">
+        <div class="bar-head"><span>${label}</span><strong>${Number(val || 0).toFixed(3)}</strong></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Number(val || 0) * 100)}%"></div></div>
+      </div>`;
+    drawer.innerHTML = `
+      <button class="drawer-close" id="closeDrawerBtn">关闭 ✕</button>
+      <h2 style="font-size:1.35rem;margin-bottom:4px;">${r.symbol}</h2>
+      <div style="font-size:0.84rem;color:var(--muted);margin-bottom:14px;">${r.name} ｜ ${r.ta_label}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+        <span class="pill pill-cyan">DPS_v3: ${Number(r.DPS_v3).toFixed(3)}</span>
+        <span class="pill pill-blue">${r.recommended_modality}</span>
+        <span class="pill pill-green">${r.competitive_tier}</span>
+      </div>
+      <div class="card" style="padding:14px;">
+        <div style="font-size:0.84rem;font-weight:700;margin-bottom:8px;">四维 DPS_v3 拆解</div>
+        ${bar("S_DoI_v3（降解相对抑制净增益）", r.S_DoI_v3)}
+        ${bar("S_Deg（技术可降解性）", r.S_Deg)}
+        ${bar("S_TW_v3（E3 组织减毒与安全窗）", r.S_TW_v3)}
+        ${bar("S_Clin（遗传因果 + 临床空白）", r.S_Clin)}
+      </div>
+      <div class="card" style="padding:14px;font-size:0.84rem;">
+        <div style="font-weight:700;margin-bottom:8px;">关键多组学与临床画像</div>
+        <p><strong>蛋白分类：</strong>${r.protein_class}（${r.n_domains} 个 InterPro 结构域，长度 ${r.length} aa）</p>
+        <p style="margin-top:6px;"><strong>DepMap CRISPR：</strong>${r.depmap_selectivity_class}（${r.depmap_n_dep}/${r.depmap_n_screens} 株依赖，最小效应 ${r.depmap_min_effect}，最敏谱系：${r.depmap_top_lineage || "N/A"}）</p>
+        <p style="margin-top:6px;"><strong>推荐 E3 / 受体：</strong>${r.recommended_E3_or_receptor}（log2FC = ${r.e3_window_log2fc}）<br/><span style="color:var(--muted)">${r.e3_pairing_rationale}</span></p>
+        <p style="margin-top:6px;"><strong>ClinicalTrials.gov：</strong>抑制剂临床 ${r.ct_inhibitor_total} 项（终止/暂停 ${r.ct_inhibitor_failed} 项）｜ 降解剂临床 ${r.ct_degrader_total} 项</p>
+        <p style="margin-top:6px;"><strong>亚细胞定位：</strong>${r.subcellular_locations || "N/A"}</p>
+        <p style="margin-top:6px;"><strong>作用方向质控：</strong>${r.direction_of_effect}</p>
+      </div>
+      <div style="display:flex;gap:12px;font-size:0.84rem;">
+        <a href="https://platform.opentargets.org/target/${r.ensembl_id}" target="_blank">Open Targets ↗</a>
+        ${r.uniprot_acc ? `<a href="https://www.uniprot.org/uniprotkb/${r.uniprot_acc}" target="_blank">UniProt (${r.uniprot_acc}) ↗</a>` : ""}
+        <a href="https://clinicaltrials.gov/search?intr=${encodeURIComponent(r.symbol)}" target="_blank">ClinicalTrials.gov ↗</a>
+      </div>
+    `;
+    drawer.classList.add("open");
+    backdrop.classList.add("open");
+    document.getElementById("closeDrawerBtn").onclick = closeDrawer;
+    backdrop.onclick = closeDrawer;
+  }
+
+  function closeDrawer() {
+    document.getElementById("detailDrawer").classList.remove("open");
+    document.getElementById("drawerBackdrop").classList.remove("open");
+  }
+
+  // Bind Filter Listeners
+  document.getElementById("searchInput").addEventListener("input", (e) => { state.search = e.target.value; renderExplorer(); });
+  document.getElementById("tierFilter").addEventListener("change", (e) => { state.tier = e.target.value; renderExplorer(); });
+  document.getElementById("modalityFilter").addEventListener("change", (e) => { state.modality = e.target.value; renderExplorer(); });
+  document.getElementById("depmapFilter").addEventListener("change", (e) => { state.depmap = e.target.value; renderExplorer(); });
+  document.getElementById("dpsSlider").addEventListener("input", (e) => {
+    state.minDps = Number(e.target.value);
+    document.getElementById("dpsValLabel").textContent = state.minDps.toFixed(2);
+    renderExplorer();
+  });
+  document.querySelectorAll("th[data-sort]").forEach((th) => {
+    th.addEventListener("click", () => {
+      const k = th.dataset.sort;
+      if (state.sortKey === k) state.sortAsc = !state.sortAsc;
+      else { state.sortKey = k; state.sortAsc = false; }
+      renderExplorer();
+    });
+  });
+
+  // Export filtered CSV
+  document.getElementById("exportCsvBtn").addEventListener("click", () => {
+    const rows = getFilteredTargets();
+    if (!rows.length) return;
+    const keys = Object.keys(rows[0]);
+    const csv = [keys.join(",")].concat(rows.map((r) => keys.map((k) => `"${String(r[k] ?? "").replace(/"/g, '""')}"`).join(","))).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `tpd_targets_filtered_${state.ta}.csv`;
+    a.click();
+  });
+
+  // 6. TAB 2: E3 Tissue Heatmap & Organ-Pair Calculator
+  function initE3Tab() {
+    const disSel = document.getElementById("diseaseOrganSelect");
+    const toxSel = document.getElementById("toxOrganSelect");
+    const opts = DATA.e3_tissues.map((t) => `<option value="${t}">${t}</option>`).join("");
+    disSel.innerHTML = opts;
+    toxSel.innerHTML = opts;
+    disSel.value = DATA.e3_tissues.includes("Liver") ? "Liver" : DATA.e3_tissues[0];
+    toxSel.value = DATA.e3_tissues.includes("Heart_Left_Ventricle") ? "Heart_Left_Ventricle" : DATA.e3_tissues[1];
+
+    function updateOrganCalc() {
+      const dOrg = disSel.value;
+      const tOrg = toxSel.value;
+      const ranked = DATA.e3_genes
+        .map((g) => {
+          const dVal = DATA.e3_matrix[dOrg]?.[g] ?? 0;
+          const tVal = DATA.e3_matrix[tOrg]?.[g] ?? 0;
+          const l2fc = Math.log2((dVal + 1) / (tVal + 1));
+          return { gene: g, dVal, tVal, l2fc };
+        })
+        .sort((a, b) => b.l2fc - a.l2fc);
+
+      document.getElementById("e3RankList").innerHTML = ranked
+        .map((x, idx) => {
+          const color = x.l2fc >= 1.0 ? "#34d399" : x.l2fc >= 0 ? "#93c5fd" : "#fca5a5";
+          return `<div class="e3-rank-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong>#${idx + 1} ${x.gene} ${x.gene === "ASGR1" ? "(肝eTPD受体)" : ""}</strong>
+              <span style="font-weight:700;color:${color}">${x.l2fc >= 0 ? "+" : ""}${x.l2fc.toFixed(2)}</span>
+            </div>
+            <div style="font-size:0.76rem;color:var(--muted);margin-top:4px;">
+              病灶: ${x.dVal.toFixed(1)} TPM ｜ 保护器官: ${x.tVal.toFixed(1)} TPM
+            </div>
+          </div>`;
+        })
+        .join("");
+    }
+
+    disSel.addEventListener("change", updateOrganCalc);
+    toxSel.addEventListener("change", updateOrganCalc);
+    updateOrganCalc();
+
+    function renderHeatmap(filterStr = "") {
+      const q = filterStr.toLowerCase();
+      const tissues = DATA.e3_tissues.filter((t) => !q || t.toLowerCase().includes(q));
+      const tbl = document.getElementById("e3HeatmapTable");
+      let html = `<thead><tr><th>GTEx v8 组织 (TPM)</th>${DATA.e3_genes.map((g) => `<th>${g}</th>`).join("")}</tr></thead><tbody>`;
+      tissues.forEach((t) => {
+        html += `<tr><td style="font-weight:600">${t}</td>`;
+        DATA.e3_genes.forEach((g) => {
+          const v = DATA.e3_matrix[t]?.[g] ?? 0;
+          const intensity = Math.min(1, Math.log2(v + 1) / 8.5);
+          const bg = `rgba(34, 211, 238, ${(0.06 + intensity * 0.72).toFixed(2)})`;
+          const textCol = intensity > 0.55 ? "#0b1020" : "#e8eefc";
+          html += `<td class="hm-cell" style="background:${bg};color:${textCol}" title="${t} / ${g}: ${v.toFixed(2)} TPM">${v.toFixed(1)}</td>`;
+        });
+        html += "</tr>";
+      });
+      html += "</tbody>";
+      tbl.innerHTML = html;
+    }
+
+    document.getElementById("tissueSearch").addEventListener("input", (e) => renderHeatmap(e.target.value));
+    renderHeatmap();
+  }
+
+  // 7. TAB 3: Top 5 Dossiers
+  function renderDossiers() {
+    document.getElementById("dossierGrid").innerHTML = DOSSIERS.map((d) => {
+      const pCls = d.priority === "P0" ? "pill-red" : d.priority === "P1" ? "pill-amber" : "pill-blue";
+      return `<div class="dossier-card">
+        <h3><span>${d.symbol}</span><span class="pill ${pCls}">${d.priority} 优先立项</span></h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <span class="pill pill-purple">${d.ta}</span>
+          <span class="pill pill-cyan">DPS_v3: ${d.dps}</span>
+        </div>
+        <div class="dossier-section"><strong>推荐模态与 E3：</strong>${d.modality} ｜ ${d.e3}</div>
+        <div class="dossier-section"><strong>抑制剂历史痛点：</strong>${d.pain}</div>
+        <div class="dossier-section"><strong>降解破局逻辑：</strong>${d.why}</div>
+        <div class="dossier-section" style="background:var(--surface-2);padding:10px;border-radius:8px;border:1px solid var(--border);"><strong>最小湿实验 Go/No-Go 门槛：</strong>${d.killer}</div>
+      </div>`;
+    }).join("");
+  }
+
+  // 8. TAB 4: Tracker & Alerts
+  function renderTracker() {
+    const m = DATA.meta || {};
+    document.getElementById("trackerKpiGrid").innerHTML = `
+      <div class="kpi-card"><div class="kpi-label">最近全量刷新时间</div><div class="kpi-value" style="font-size:1.25rem">${m.last_updated || "N/A"}</div><div class="kpi-sub">当前快照：${m.current_snapshot || "N/A"}</div></div>
+      <div class="kpi-card"><div class="kpi-label">已归档历史快照</div><div class="kpi-value">${m.total_snapshots || 1}</div><div class="kpi-sub">路径：output/history/</div></div>
+      <div class="kpi-card"><div class="kpi-label">本轮变动告警数</div><div class="kpi-value" style="color:${(m.alert_count || 0) > 0 ? "var(--amber)" : "var(--green)"}">${m.alert_count || 0}</div><div class="kpi-sub">监控新临床降解剂/抑制剂终止/排名变动</div></div>
+    `;
+    const alerts = m.alerts || [];
+    const box = document.getElementById("alertsContainer");
+    if (!alerts.length) {
+      box.innerHTML = `<p style="color:var(--muted);font-size:0.88rem;">当前为基线快照（或较上次快照暂无新临床降解剂/抑制剂终止变动）。下次执行 <code>run_tracker.py</code> 时将自动对比快照并高亮展示所有竞品与机会变动。</p>`;
+    } else {
+      box.innerHTML = alerts
+        .map((a) => {
+          const cls = a.severity === "high" ? "pill-red" : a.severity === "medium" ? "pill-amber" : "pill-blue";
+          return `<div style="padding:10px 12px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;">
+            <span class="pill ${cls}">${a.type}</span>
+            <strong>${a.symbol}</strong>
+            <span style="color:var(--muted);font-size:0.82rem;">[${a.ta}]</span>
+            <span style="font-size:0.86rem;">${a.detail}</span>
+          </div>`;
+        })
+        .join("");
+    }
+  }
+
+  renderKPIs();
+  renderTaPills();
+  renderExplorer();
+  initE3Tab();
+  renderDossiers();
+  renderTracker();
+})();
