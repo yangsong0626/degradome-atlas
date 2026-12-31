@@ -27,6 +27,7 @@ import pandas as pd
 
 from degradome_atlas.gtex import fetch_median_tpm
 from degradome_atlas.http_client import PROVENANCE, UpstreamError
+from degradome_atlas import landscape
 from degradome_atlas.scoring import (
     ALL_E3_AND_RECEPTORS,
     NO_VIABLE_PAIRING,
@@ -137,6 +138,28 @@ def main() -> None:
         ),
         axis=1,
     )
+    # S_Clin is recomputed here from stored components so a landscape edit takes
+    # effect without re-running the networked mining step. Both paths call the
+    # same function, so they cannot drift.
+    df["clinical_degrader_phase"] = df["symbol"].map(landscape.clinical_phase)
+    df["S_Clin"] = df.apply(
+        lambda r: landscape.calc_s_clin(
+            r["symbol"],
+            ot_genetics_score=r["ot_genetics_score"],
+            ot_overall_score=r["ot_overall_score"],
+            ct_inhibitor_failed=r["ct_inhibitor_failed"],
+            ct_inhibitor_total=r["ct_inhibitor_total"],
+            sm_approved=r["sm_approved"],
+        ),
+        axis=1,
+    )
+    df["competitive_tier"] = df.apply(
+        lambda r: landscape.competitive_tier(
+            r["symbol"], preclinical_degrader_reported=bool(r["pr_literature_ot"])
+        ),
+        axis=1,
+    )
+
     df["DPS_v3"] = df.apply(
         lambda r: calc_dps_v3(r["ta_key"], r["S_DoI_v3"], r["S_Deg"], r["S_TW_v3"], r["S_Clin"]),
         axis=1,

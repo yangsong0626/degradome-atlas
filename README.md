@@ -214,13 +214,6 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
   that whole target class the tox side of the window measures a compartment
   where the toxicity does not occur. No amount of window arithmetic fixes this;
   it is recorded in `tissues.py` and in the audit.
-- **The competitive tier is text-matched and six of its thirteen
-  "Benchmark (Clinical Degrader)" calls are wrong.** It counts free-text
-  ClinicalTrials.gov hits for `<symbol> AND (PROTAC OR degrader OR ...)`, so
-  `TYR` collected 13 "degrader" trials from the word *tyrosine*. The tier feeds
-  `S_Clin`, so those targets are scored as crowded when they are not. See
-  [`docs/competitive_landscape.md`](docs/competitive_landscape.md) and run
-  `python3 compare_landscape.py --audit-tier`.
 - **The seed set misses more than half of the field's actual battleground.**
   Of 23 targets with a clinical-stage degrader, only 7 are in this atlas. BTK has
   three Phase 3 degrader trials running and is not in the target universe at all.
@@ -231,6 +224,13 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
   exerted in valve interstitial cells, and both are TGF-β-driven myofibroblast
   transitions. No organ-level window addresses that. See
   [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
+- **The competitive landscape is a curated file, not a query.**
+  `data/clinical_degraders.csv` carries one row per clinical-stage asset with an
+  NCT id, and `competitive_tier` and the whitespace term of `S_Clin` read it.
+  It replaced a ClinicalTrials.gov free-text count that called six targets
+  crowded on a word match — `TYR` collected 13 "degrader" trials from
+  *tyrosine*. A curated file goes stale, so it carries an as-of date and
+  `python3 compare_landscape.py --audit-tier` re-checks it.
 - **One release, one snapshot.** Open Targets association scores and
   ClinicalTrials.gov counts move; `output/provenance_*.json` records when each
   number was fetched and from which endpoint.

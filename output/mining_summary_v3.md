@@ -15,11 +15,11 @@ v3 版本用的是 E3 自身的组织比值、完全不看靶点，因此同一�
 | #1 | **SOS1** | 0.954 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+1.99) | min(target,DCAF16) capacity 18.4 TPM in disease organ vs 3.9 TPM in Blood/Heart/Liver (2nd: CRBN +1.74) | Selective (195株, -2.16) | 3 (2) |
 | #2 | **MAPK1** | 0.946 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+1.97) | min(target,DCAF16) capacity 18.2 TPM in disease organ vs 3.9 TPM in Blood/Heart/Liver (2nd: KLHDC2 +1.38) | Selective (139株, -2.22) | 4 (2) |
 | #4 | **ERBB3** | 0.906 | eTPD (LYTAC / MoDE-A) | **IGF2R** (+1.64) | min(target,IGF2R) capacity 15.1 TPM in disease organ vs 4.2 TPM in Blood/Heart/Liver (2nd: MRC1 +1.11) | an ASGPR plasma-clearance route is also available for this secreted target and is deliberately not ranked here: its limiting quantity is clearance kinetics, not tissue co-expression | Selective (100株, -2.88) | 9 (3) |
-| #5 | **WRN** | 0.857 | UPS (PROTAC / Molecular Glue) | **BIRC2** (+1.79) | min(target,BIRC2) capacity 7.1 TPM in disease organ vs 1.3 TPM in Blood/Heart/Liver (2nd: CRBN +1.79) | Selective (83株, -4.18) | 4 (0) |
+| #5 | **AKT1** | 0.881 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+2.16) | min(target,DCAF16) capacity 20.8 TPM in disease organ vs 3.9 TPM in Blood/Heart/Liver (2nd: CRBN +1.28) | Selective (42株, -1.94) | 15 (3) |
+| #6 | **WRN** | 0.857 | UPS (PROTAC / Molecular Glue) | **BIRC2** (+1.79) | min(target,BIRC2) capacity 7.1 TPM in disease organ vs 1.3 TPM in Blood/Heart/Liver (2nd: CRBN +1.79) | Selective (83株, -4.18) | 4 (0) |
 | #7 | **FGFR2** | 0.853 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+2.62) | min(target,DCAF16) capacity 12.4 TPM in disease organ vs 1.2 TPM in Blood/Heart/Liver (2nd: KEAP1 +2.17) | Niche/Context (23株, -1.97) | 22 (7) |
-| #8 | **JAK2** | 0.825 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+1.56) | min(target,DCAF16) capacity 11.1 TPM in disease organ vs 3.1 TPM in Blood/Heart/Liver (2nd: FBXO22 +1.34) | Niche/Context (9株, -1.57) | 75 (13) |
-| #11 | **FGFR3** | 0.785 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+1.73) | min(target,DCAF16) capacity 8.3 TPM in disease organ vs 1.8 TPM in Blood/Heart/Liver (2nd: VHL +1.09) | Niche/Context (6株, -2.27) | 18 (6) |
-| #12 | **EML4** | 0.777 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+2.24) | min(target,DCAF16) capacity 18.2 TPM in disease organ vs 3.1 TPM in Blood/Heart/Liver (2nd: CRBN +1.42) | Niche/Context (19株, -1.17) | 5 (0) |
+| #8 | **ERBB2** | 0.840 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+2.26) | min(target,DCAF16) capacity 19.9 TPM in disease organ vs 3.3 TPM in Blood/Heart/Liver (2nd: DCAF15 +1.80) | Selective (222株, -3.47) | 708 (95) |
+| #9 | **MET** | 0.831 | UPS (PROTAC / Molecular Glue) | **DCAF16** (+1.42) | min(target,DCAF16) capacity 6.9 TPM in disease organ vs 1.9 TPM in Blood/Heart/Liver (2nd: FBXO22 +1.00) | Niche/Context (31株, -1.77) | 475 (70) |
 
 ## 自身免疫与炎症 (Autoimmune & I&I)
 

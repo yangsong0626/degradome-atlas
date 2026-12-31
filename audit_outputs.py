@@ -188,9 +188,50 @@ def audit_rankings() -> None:
             notes.append(f"targets without a GTEx profile ({len(incomplete)}): {incomplete}")
 
 
+def audit_competitive_tier() -> None:
+    """The tier must agree with the curated landscape, not with a text search.
+
+    Guards the regression this check was written for: the tier used to come from
+    a ClinicalTrials.gov free-text count, which called six targets crowded that
+    have no degrader programme (AKT1, ERBB2, MET, NRAS, PIK3CA, TYR).
+    """
+    from degradome_atlas import landscape
+
+    df = read_csv(V3_CSV)
+    notes.append(
+        f"competitive landscape as of {landscape.LANDSCAPE_AS_OF}: "
+        f"{len(landscape.targets_with_clinical_degrader())} targets with a clinical degrader"
+    )
+    for _, row in df.iterrows():
+        expected = landscape.competitive_tier(
+            row["symbol"], preclinical_degrader_reported=bool(row["pr_literature_ot"])
+        )
+        check(
+            row["competitive_tier"] == expected,
+            f"{row['symbol']} tier is {row['competitive_tier']!r}, landscape says {expected!r}",
+        )
+        check(
+            int(row["clinical_degrader_phase"]) == landscape.clinical_phase(row["symbol"]),
+            f"{row['symbol']} clinical_degrader_phase disagrees with the landscape table",
+        )
+        expected_s_clin = landscape.calc_s_clin(
+            row["symbol"],
+            ot_genetics_score=row["ot_genetics_score"],
+            ot_overall_score=row["ot_overall_score"],
+            ct_inhibitor_failed=row["ct_inhibitor_failed"],
+            ct_inhibitor_total=row["ct_inhibitor_total"],
+            sm_approved=row["sm_approved"],
+        )
+        check(
+            abs(float(row["S_Clin"]) - expected_s_clin) < 1e-4,
+            f"{row['symbol']} S_Clin {row['S_Clin']} does not recompute to {expected_s_clin}",
+        )
+
+
 def main() -> int:
     audit_expression_matrices()
     audit_rankings()
+    audit_competitive_tier()
 
     for note in notes:
         print(f"  . {note}")

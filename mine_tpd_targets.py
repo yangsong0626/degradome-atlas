@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 import pandas as pd
 
-from degradome_atlas import guardrails
+from degradome_atlas import guardrails, landscape
 
 OT_URL = "https://api.platform.opentargets.org/api/v4/graphql"
 CT_URL = "https://clinicaltrials.gov/api/v2/studies"
@@ -507,30 +507,28 @@ def compute_dps(df: pd.DataFrame, weights: dict) -> pd.DataFrame:
     # 3. S_TW
     df["S_TW"] = df["n_safety_flags"].apply(lambda n: round(max(0.25, 1.0 - 0.12 * min(n, 6)), 4))
 
-    # 4. S_Clin
-    def calc_s_clin(r):
-        gen = max(r["ot_genetics_score"], r["ot_overall_score"] * 0.9)
-        rescuable = 1.0 if (r["ct_inhibitor_failed"] >= 2 and not r["sm_approved"]) else (
-            0.70 if (r["ct_inhibitor_failed"] >= 1) else (0.50 if r["ct_inhibitor_total"] >= 2 else 0.30)
-        )
-        if r["ct_degrader_total"] == 0 and not r["pr_clinical_ot"]:
-            whitespace = 1.0
-        elif r["ct_degrader_total"] <= 2:
-            whitespace = 0.55
-        else:
-            whitespace = 0.20
-        return min(1.0, 0.45 * gen + 0.30 * rescuable + 0.25 * whitespace)
+    # 4. S_Clin. The whitespace term reads the curated landscape, never the
+    #    CT.gov text-match count -- see degradome_atlas/landscape.py for why.
+    df["clinical_degrader_phase"] = df["symbol"].map(landscape.clinical_phase)
 
-    df["S_Clin"] = df.apply(calc_s_clin, axis=1).round(4)
+    df["S_Clin"] = df.apply(
+        lambda r: landscape.calc_s_clin(
+            r["symbol"],
+            ot_genetics_score=r["ot_genetics_score"],
+            ot_overall_score=r["ot_overall_score"],
+            ct_inhibitor_failed=r["ct_inhibitor_failed"],
+            ct_inhibitor_total=r["ct_inhibitor_total"],
+            sm_approved=r["sm_approved"],
+        ),
+        axis=1,
+    )
 
-    def classify_tier(r):
-        if r["ct_degrader_total"] > 0 or r["pr_clinical_ot"]:
-            return "Benchmark (Clinical Degrader)"
-        if r["pr_literature_ot"]:
-            return "Emerging (Preclinical Degrader)"
-        return "Blue-Ocean Whitespace"
-
-    df["competitive_tier"] = df.apply(classify_tier, axis=1)
+    df["competitive_tier"] = df.apply(
+        lambda r: landscape.competitive_tier(
+            r["symbol"], preclinical_degrader_reported=bool(r["pr_literature_ot"])
+        ),
+        axis=1,
+    )
 
     df["DPS"] = (
         weights["doi"] * df["S_DoI"]
@@ -578,7 +576,8 @@ def main():
         "ot_overall_score", "ot_genetics_score", "ot_pathway_score", "ot_known_drug_score",
         "n_domains", "length", "is_enzyme", "is_tf_or_scaffold",
         "pr_ubiquitination", "pr_sm_binder", "sm_ligand_or_pocket", "sm_approved", "pr_clinical_ot", "pr_literature_ot",
-        "ct_inhibitor_total", "ct_inhibitor_failed", "ct_degrader_total", "n_safety_flags",
+        "ct_inhibitor_total", "ct_inhibitor_failed", "ct_degrader_total",
+        "clinical_degrader_phase", "n_safety_flags",
         "subcellular_locations", "ensembl_id", "uniprot_acc"
     ]
     master_df = master_df[cols]
