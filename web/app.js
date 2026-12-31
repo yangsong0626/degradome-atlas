@@ -16,62 +16,74 @@
     sortAsc: false,
   };
 
-  // Top 5 Curated Dossiers embedded cleanly for instant reading
+  // Top dossiers. Numbers are the v4 re-run (target x ligase co-expression
+  // window); two v3 rationales were withdrawn by docs/audit_v3_to_v4.md.
   const DOSSIERS = [
     {
       priority: "P0",
-      symbol: "TGFBR1 (ALK5)",
-      ta: "MASH 肝纤维化 / 心血管",
-      dps: "0.905 / 0.972",
-      modality: "肝靶向 eTPD (ASGR1-LYTAC / MoDE-A)",
-      e3: "ASGR1 (肝 408.8 vs 心 0.2 TPM, log2FC +8.31)",
-      pain: "口服系统性 ALK5 抑制剂（Galunisertib）因严重心脏瓣膜病变/主动脉瘤毒性被迫间歇给药，无法满足慢性肝纤维化持续逆转需求。",
-      why: "利用 ASGR1 超过 2,000 倍的肝/心表达差值，仅在肝脏局部触发 TGFBR1 溶酶体降解，彻底绕开心脏瓣膜毒性，复活抗纤维化第一总开关。",
-      killer: "人肝细胞/HSC 共培养 vs 人瓣膜间质细胞：肝脏 p-Smad2/3 抑制 >80%，同时心脏瓣膜 TGFBR1 蛋白变化 <15%，28 天动物毒理零瓣膜病变。",
+      symbol: "SOS1",
+      ta: "泛 KRAS 突变肿瘤",
+      dps: "0.954（肿瘤 #1）",
+      modality: "口服 PROTAC / 分子胶",
+      e3: "DCAF16 (+1.99)，次选 CRBN (+1.74)",
+      pain: "SOS1::KRAS 抑制剂只阻断一个蛋白-蛋白界面，SOS1 的多结构域支架功能和下游反馈重激活仍在。",
+      why: "DepMap 195 株选择性依赖（min −2.16），已有成熟纳摩尔弹头可直接改造为降解剂；共表达容量在实体瘤起源组织 18.4 TPM、血/心/肝 3.9 TPM。",
+      killer: "KRAS G12C 耐药细胞：24h Dmax >80% 且 p-ERK 压制深度显著优于等剂量 SOS1 抑制剂，血液毒理无剂量限制性骨髓抑制。",
     },
     {
       priority: "P0",
       symbol: "ERBB3 (HER3)",
       ta: "肿瘤学（耐药总枢纽）",
-      dps: "0.905",
-      modality: "共价 PROTAC (Cys721) 或膜蛋白 AbTAC/LYTAC",
-      e3: "DCAF16 (+1.96) / 膜溶酶体路由",
-      pain: "典型假激酶（Pseudokinase），缺乏有效 ATP 催化口袋，传统小分子激酶抑制剂无从下手；单抗难以阻止膜上残留蛋白的非配体依赖异源二聚。",
-      why: "DepMap 100 株肿瘤选择性依赖（min -2.88）。彻底清除 HER3 物理支架后，直接拆毁 EGFR/HER2/c-MET 激活 PI3K/AKT 的逃逸总枢纽。",
-      killer: "奥希替尼耐药肺癌（PC9-OR）：24h Dmax >85%，较阻断单抗对 p-AKT(S473) 压制深度提升 ≥50%，显著恢复联合凋亡。",
+      dps: "0.906（肿瘤 #4）",
+      modality: "膜蛋白 AbTAC / LYTAC（经 IGF2R 溶酶体路由）",
+      e3: "IGF2R / CI-M6PR (+1.64)，次选 MRC1 (+1.11)",
+      pain: "典型假激酶，缺乏有效 ATP 催化口袋，传统激酶抑制剂无从下手；单抗难以阻止膜上残留蛋白的非配体依赖异源二聚。",
+      why: "DepMap 100 株选择性依赖（min −2.88）。彻底清除 HER3 物理支架后，拆毁 EGFR/HER2/c-MET 激活 PI3K/AKT 的逃逸枢纽。",
+      killer: "奥希替尼耐药肺癌（PC9-OR）：24h Dmax >85%，对 p-AKT(S473) 的压制深度较阻断单抗提升 ≥50%。",
     },
     {
       priority: "P1",
-      symbol: "TYK2（对照 IRAK1）",
+      symbol: "TYK2",
       ta: "自身免疫与炎症 (I&I)",
-      dps: "0.874",
+      dps: "0.875（I&I #3）",
       modality: "口服高选择性 PROTAC（JH2 弹头）",
-      e3: "DCAF15（血/免疫 32.2 vs 肝 9.7 / 心 11.2, +1.59）",
-      pain: "JH1 抑制剂易脱靶 JAK1/2/3 引发黑框毒性；已上市 JH2 变构抑制剂 Deucravacitinib 保留蛋白实体，未能消除 TYK2 的非催化受体稳定支架功能。",
-      why: "Open Targets 遗传分 0.98 顶配验证。JH2 弹头 + 三元复合物实现 >1000× JAK 选择性，同步清零催化与支架信号，冲击 IBD/SLE 深度缓解。",
-      killer: "原代 PBMC（强 IL-23/IFN-α 刺激）：JAK1/2/3 蛋白零降解，下游 CXCL10/IL-17F 压制深度显著优于高剂量 Deucravacitinib。",
+      e3: "DCAF15 (+1.69)：脾/血/淋巴/肠共表达容量 40.2 TPM vs 心/肝/脑 11.8 TPM",
+      pain: "JH1 抑制剂易脱靶 JAK1/2/3 引发黑框毒性；已上市 JH2 变构抑制剂 Deucravacitinib 保留蛋白实体，未能消除 TYK2 的非催化支架功能。",
+      why: "Open Targets 遗传分 0.98。JH2 弹头 + 三元复合物同步清零催化与支架信号。窗口按靶点与 DCAF15 的共表达计算，不是 DCAF15 自身的组织比值。",
+      killer: "原代 PBMC（IL-23/IFN-α 刺激）：JAK1/2/3 蛋白零降解，CXCL10/IL-17F 压制深度优于高剂量 Deucravacitinib。",
     },
     {
       priority: "P1",
-      symbol: "SOS1",
-      ta: "泛 KRAS 突变肿瘤",
-      dps: "0.954",
-      modality: "口服 PROTAC / 分子胶",
-      e3: "DCAF16 (+1.96) / VHL",
-      pain: "传统 KRAS-SOS1 PPI 抑制剂需高浓度持续占据浅表界面，临床单药疗效受限（3 项临床中 2 项终止），且残留的 12 结构域支架易引发上游 RTK 反弹。",
-      why: "DepMap 195 株肿瘤选择性依赖（min -2.16），现有纳摩尔喹唑啉弹头成熟易改造；催化清除 SOS1 同步瓦解 GRB2-SOS1-RAS 信号小体。",
-      killer: "KRAS G12C 耐药株（H358-SR）3D 球体：PROTAC 较手性失活异构体 IC50 提升 ≥10 倍，洗脱 24h 后 p-ERK 反弹显著延迟。",
+      symbol: "PCSK9",
+      ta: "心血管（分泌型）",
+      dps: "0.858（心血管 #4）",
+      modality: "肝细胞内 UPS 降解（分泌蛋白在合成位点清除）",
+      e3: "DCAF11 (+2.40)，次选 RNF114 (+2.40)",
+      pain: "单抗需注射且半衰期受限，siRNA 虽长效但无法覆盖胞内合成后分泌前的池。",
+      why: "分泌蛋白在血浆起效、由肝细胞合成，因此肝脏是必须抵达的器官而非毒性器官——流水线对分泌型靶点把合成器官并入疾病器官并从毒性侧移除。共表达容量 5.2 vs 0.2 TPM。",
+      killer: "原代人肝细胞：分泌型 PCSK9 下降 >80% 且胞内前体同步清除；肝功能指标 28 天无异常。",
     },
     {
-      priority: "P2",
+      priority: "⚠ P0（依据已撤回）",
+      symbol: "TGFBR1 (ALK5)",
+      ta: "MASH 肝纤维化 / 心血管（两领域仍 #1）",
+      dps: "0.870 / 0.949",
+      modality: "eTPD (LYTAC / AbTAC)",
+      e3: "MRC1 (+1.14 / +2.02)；ASGR1 实测仅 +0.74",
+      pain: "口服系统性 ALK5 抑制剂（Galunisertib）因心脏瓣膜病变/主动脉瘤毒性被迫间歇给药，无法满足慢性肝纤维化持续逆转需求。",
+      why: "v3 的立项依据是「ASGR1 肝/心 2,000 倍梯度绕开瓣膜毒性」。该梯度属于受体而非配对：TGFBR1 肝 4.93 TPM、心 3.15 TPM，降解容量被较小一方封顶，实测 ASGR1 窗口是 +0.74 而不是 +8.31。假设可能仍成立，但依据必须换成蛋白层选择性实验。",
+      killer: "人肝细胞/星状细胞共培养 vs 人瓣膜间质细胞，蛋白层读出：肝侧 TGFBR1 降解 >80% 时瓣膜侧蛋白变化 <15%。这是现在的杀死实验，表达比值不再算证据。",
+    },
+    {
+      priority: "⚠ P1（需重新论证）",
       symbol: "CSF1R",
-      ta: "CNS 神经退行性 / 神经炎症",
-      dps: "0.849",
-      modality: "脑穿透低 MW 降解剂 / 小胶质细胞 AbTAC",
-      e3: "CRBN（脑 20.3 vs 肝 9.8 / 血 8.8, +1.10）",
-      pain: "小分子抑制剂（Pexidartinib）入脑率低且需高全身暴露，导致肝脏枯否细胞耗竭与严重肝毒性黑框警告（临床 34 项中 8 项终止）。",
-      why: "借由 CRBN 脑/肝表达梯度与事件驱动低剂量特性，实现脑内小胶质细胞脉冲式重置，显著降低外周肝脏枯否细胞损伤并剥离 c-KIT/PDGFR 脱靶。",
-      killer: "小鼠 PK/PD：脑/血比 Kp,uu >0.3；脑小胶质细胞 CSF1R 降解 >70% 时，肝脏枯否细胞耗竭 <20% 且 ALT/AST 无异常升高。",
+      ta: "CNS 神经炎症",
+      dps: "0.818（CNS #3）",
+      modality: "eTPD (LYTAC / AbTAC)",
+      e3: "IGF2R (−1.40，窗口为负)",
+      pain: "Pexidartinib 肝毒性限制慢性给药；小胶质细胞需要的是脉冲式重置而非持续抑制。",
+      why: "v3 dossier 引用的 CRBN 脑/肝梯度（20.3 vs 9.8 TPM）从未被流水线使用——v3 已把 CSF1R 判为 eTPD 并配 CI-M6PR。按真实表达重算，CSF1R 的最优受体窗口为 −1.40，即 CI-M6PR 路由对该靶点偏向外周而非脑。",
+      killer: "需要先证明存在一条脑富集的路由（受体或载体），否则本条应撤回。",
     },
   ];
 
@@ -399,7 +411,7 @@
     document.getElementById("dossierGrid").innerHTML = DOSSIERS.map((d) => {
       const pCls = d.priority === "P0" ? "pill-red" : d.priority === "P1" ? "pill-amber" : "pill-blue";
       return `<div class="dossier-card">
-        <h3><span>${d.symbol}</span><span class="pill ${pCls}">${d.priority} 优先立项</span></h3>
+        <h3><span>${d.symbol}</span><span class="pill ${pCls}">${d.priority}</span></h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <span class="pill pill-purple">${d.ta}</span>
           <span class="pill pill-cyan">DPS_v3: ${d.dps}</span>

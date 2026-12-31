@@ -4,3 +4,7 @@ __pycache__/
 .env
 test_api.py
 output/tracker.log
+
+# Local API response cache (degradome_atlas.http_client)
+.cache/
+.pytest_cache/

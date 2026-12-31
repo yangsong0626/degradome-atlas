@@ -1,184 +1,201 @@
 #!/usr/bin/env python3
-"""Patch v3 outputs with complete 54-tissue GTEx v8 median TPM matrix from GTEx Portal API v2."""
+"""Step 3 of 3: E3 matrix, target-specific therapeutic window, DPS_v3, re-ranking.
+
+Fetches the GTEx v8 54-tissue profile for every ligandable E3 ligase and uptake
+receptor, pairs each target with the partner that maximises their *joint*
+expression window, and re-scores and re-ranks the table.
+
+Window definition: see degradome_atlas.scoring. A degrader needs target and E3
+in the same cell, so the window is computed on per-tissue
+``min(target_TPM, E3_TPM)``. The previous release scored the E3's own tissue
+ratio with no reference to the target, which gave every target in a therapeutic
+area the same window and handed cardiac ion channels the hepatic ASGR1 ratio.
+
+Outputs:
+  - output/tpd_targets_v3_all.csv       re-scored and re-ranked, in place
+  - output/tpd_targets_v3_by_ta.xlsx    workbook, one sheet per therapeutic area
+  - output/e3_gtex_matrix.csv           54 x 16 E3/receptor expression matrix
+  - output/mining_summary_v3.md         ranked tables
+  - output/provenance_window.json
+"""
+
+from __future__ import annotations
+
 import os
-import math
-import requests
+
 import pandas as pd
 
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
+from degradome_atlas.gtex import fetch_median_tpm
+from degradome_atlas.http_client import PROVENANCE, UpstreamError
+from degradome_atlas.scoring import (
+    ALL_E3_AND_RECEPTORS,
+    NO_VIABLE_PAIRING,
+    calc_dps_v3,
+    calc_s_tw_v3,
+    recommend_best_e3,
+)
+from degradome_atlas.tissues import GTEX_V8_TISSUES
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.path.join(BASE_DIR, "output")
 V3_CSV = os.path.join(OUT_DIR, "tpd_targets_v3_all.csv")
-
-LIGANDABLE_E3S = [
-    "CRBN", "VHL", "DCAF16", "DCAF11", "DCAF15", "KLHDC2",
-    "KEAP1", "FBXO22", "RNF114", "BIRC2", "XIAP", "MDM2", "ASGR1"
-]
-
-TA_ORGAN_MAP = {
-    "Oncology": {
-        "disease_kw": ["lung", "breast", "colon", "pancreas", "prostate", "ovary", "stomach", "liver"],
-        "tox_kw": ["whole_blood", "heart_left_ventricle"],
-        "tox_label": "Whole_Blood/Heart",
-    },
-    "Autoimmune_Inflammation": {
-        "disease_kw": ["spleen", "whole_blood", "cells_ebv", "small_intestine", "colon"],
-        "tox_kw": ["heart_left_ventricle", "liver", "brain_cortex"],
-        "tox_label": "Heart/Liver/Brain",
-    },
-    "CNS_Neurodegeneration": {
-        "disease_kw": ["brain_cortex", "brain_frontal_cortex", "brain_substantia_nigra", "brain_hippocampus"],
-        "tox_kw": ["whole_blood", "liver", "heart_left_ventricle"],
-        "tox_label": "Blood/Liver/Heart",
-    },
-    "Cardiovascular": {
-        "disease_kw": ["artery_aorta", "artery_coronary", "liver", "heart_left_ventricle"],
-        "tox_kw": ["whole_blood", "brain_cortex", "kidney_cortex"],
-        "tox_label": "Blood/Brain/Kidney",
-    },
-    "MASH_Metabolic": {
-        "disease_kw": ["liver"],
-        "tox_kw": ["heart_left_ventricle", "heart_atrial_appendage", "whole_blood"],
-        "tox_label": "Heart/Blood",
-    },
-}
-
-TA_WEIGHTS = {
-    "Oncology": {"doi": 0.35, "deg": 0.25, "tw": 0.15, "clin": 0.25},
-    "Autoimmune_Inflammation": {"doi": 0.30, "deg": 0.25, "tw": 0.20, "clin": 0.25},
-    "CNS_Neurodegeneration": {"doi": 0.35, "deg": 0.25, "tw": 0.15, "clin": 0.25},
-    "Cardiovascular": {"doi": 0.25, "deg": 0.25, "tw": 0.20, "clin": 0.30},
-    "MASH_Metabolic": {"doi": 0.30, "deg": 0.25, "tw": 0.20, "clin": 0.25},
-}
+TARGET_GTEX_CSV = os.path.join(OUT_DIR, "target_gtex_matrix.csv")
+E3_CSV = os.path.join(OUT_DIR, "e3_gtex_matrix.csv")
+BENCHMARK_TIER = "Benchmark (Clinical Degrader)"
 
 
-def fetch_gtex_v8_54tissues(symbol: str) -> dict:
-    r = requests.get("https://gtexportal.org/api/v2/reference/gene", params={"geneId": symbol}, timeout=15).json()
-    hits = [x for x in r.get("data", []) if x.get("geneSymbol") == symbol]
-    if not hits:
-        hits = r.get("data", [])
-    if not hits:
-        return {}
-    gid = hits[0]["gencodeId"]
-    r2 = requests.get(
-        "https://gtexportal.org/api/v2/expression/medianGeneExpression",
-        params={"gencodeId": gid, "datasetId": "gtex_v8"},
-        timeout=20,
-    ).json()
-    return {x["tissueSiteDetailId"]: float(x["median"]) for x in r2.get("data", []) if x.get("median") is not None}
+def is_secreted(row) -> bool:
+    """Whether UniProt / Open Targets annotate the target as secreted.
+
+    A secreted protein acts in plasma, so its degradation site is where it is
+    made -- see scoring.scoring_organs.
+    """
+    haystack = " ".join(
+        str(row.get(field, "")) for field in ("subcellular_locations", "protein_class")
+    ).lower()
+    return "secreted" in haystack
 
 
-def avg_tpm(gtex_dict: dict, keywords: list) -> float:
-    vals = [v for k, v in gtex_dict.items() if any(kw in k.lower() for kw in keywords)]
-    return sum(vals) / len(vals) if vals else 0.0
+def load_matrix(path: str) -> dict[str, dict[str, float]]:
+    """Read a 54-row tissue x gene matrix into ``{gene: {tissue: TPM}}``."""
+    frame = pd.read_csv(path)
+    frame = frame.rename(columns={frame.columns[0]: "tissue"}).set_index("tissue")
+    return {gene: frame[gene].to_dict() for gene in frame.columns}
 
 
-def recommend_best_e3(ta_key: str, modality: str, e3_gtex: dict):
-    if modality.startswith("eTPD"):
-        if ta_key in {"MASH_Metabolic", "Cardiovascular"}:
-            asgr1_liver = avg_tpm(e3_gtex.get("ASGR1", {}), ["liver"])
-            asgr1_heart = avg_tpm(e3_gtex.get("ASGR1", {}), ["heart"])
-            l2fc = math.log2((asgr1_liver + 1.0) / (asgr1_heart + 1.0))
-            return "ASGR1 (Liver LYTAC/MoDE-A)", round(l2fc, 2), f"Liver TPM={asgr1_liver:.1f} vs Heart={asgr1_heart:.2f}"
-        return "CI-M6PR / Tissue-AbTAC", 1.5, "Extracellular/Membrane lysosomal routing"
-
-    cfg = TA_ORGAN_MAP[ta_key]
-    scored = []
-    for e3_sym, gtex_dict in e3_gtex.items():
-        if e3_sym == "ASGR1":
-            continue
-        dis_tpm = avg_tpm(gtex_dict, cfg["disease_kw"])
-        tox_tpm = avg_tpm(gtex_dict, cfg["tox_kw"])
-        if dis_tpm < 5.0:
-            continue
-        l2fc = math.log2((dis_tpm + 1.0) / (tox_tpm + 1.0))
-        scored.append((l2fc, e3_sym, dis_tpm, tox_tpm))
-    scored.sort(reverse=True)
-    if not scored:
-        return "VHL", 0.0, "Default fallback"
-    l2fc, best_e3, dis_tpm, tox_tpm = scored[0]
-    runner_up = f" (2nd: {scored[1][1]} {scored[1][0]:+.2f})" if len(scored) > 1 else ""
-    return best_e3, round(l2fc, 2), f"Disease TPM={dis_tpm:.1f} vs {cfg['tox_label']} TPM={tox_tpm:.1f}{runner_up}"
+def fetch_e3_matrix() -> dict[str, dict[str, float]]:
+    profiles: dict[str, dict[str, float]] = {}
+    for symbol in ALL_E3_AND_RECEPTORS:
+        try:
+            profiles[symbol] = fetch_median_tpm(symbol)
+            liver = profiles[symbol].get("Liver", 0.0)
+            blood = profiles[symbol].get("Whole_Blood", 0.0)
+            print(f"   {symbol:7s} {len(profiles[symbol])} tissues | Liver={liver:8.2f} Blood={blood:7.2f}")
+        except UpstreamError as exc:
+            raise SystemExit(
+                f"Cannot score without {symbol}: {exc}\n"
+                "Every partner must resolve; a missing profile would silently read as "
+                "'this ligase is not expressed anywhere'."
+            ) from exc
+    return profiles
 
 
-def main():
-    e3_gtex = {}
-    for sym in LIGANDABLE_E3S:
-        e3_gtex[sym] = fetch_gtex_v8_54tissues(sym)
-        print(f"GTEx v8 {sym}: {len(e3_gtex[sym])} tissues | Liver={e3_gtex[sym].get('Liver', 0):.1f}, Blood={e3_gtex[sym].get('Whole_Blood', 0):.1f}, Heart={e3_gtex[sym].get('Heart_Left_Ventricle', 0):.1f}, Brain={e3_gtex[sym].get('Brain_Cortex', 0):.1f}")
-
-    e3_df = pd.DataFrame(e3_gtex).fillna(0.0).round(2)
+def main() -> None:
+    print("1. GTEx v8 profiles for ligandable E3 ligases and uptake receptors...")
+    e3_profiles = fetch_e3_matrix()
+    e3_df = pd.DataFrame(
+        {s: [e3_profiles[s].get(t, 0.0) for t in GTEX_V8_TISSUES] for s in ALL_E3_AND_RECEPTORS},
+        index=list(GTEX_V8_TISSUES),
+    ).round(2)
     e3_df.index.name = "GTEx_v8_Tissue"
-    e3_df.to_csv(os.path.join(OUT_DIR, "e3_gtex_matrix.csv"), encoding="utf-8-sig")
+    e3_df.to_csv(E3_CSV, encoding="utf-8-sig")
+
+    if not os.path.exists(TARGET_GTEX_CSV):
+        raise SystemExit(
+            f"{TARGET_GTEX_CSV} not found. Run enrich_v3_depmap_e3.py first: the window "
+            "is target-specific and cannot be computed from the E3 matrix alone."
+        )
+    target_profiles = load_matrix(TARGET_GTEX_CSV)
 
     df = pd.read_csv(V3_CSV)
-    best_e3s, e3_l2fcs, e3_details = [], [], []
-    for _, r in df.iterrows():
-        e3, l2fc, det = recommend_best_e3(r["ta_key"], r["recommended_modality"], e3_gtex)
-        best_e3s.append(e3)
-        e3_l2fcs.append(l2fc)
-        e3_details.append(det)
+    df.columns = [c.lstrip("\ufeff") for c in df.columns]
 
-    df["recommended_E3_or_receptor"] = best_e3s
-    df["e3_window_log2fc"] = e3_l2fcs
-    df["e3_pairing_rationale"] = e3_details
+    print(f"\n2. Pairing {len(df)} target/area rows against {len(ALL_E3_AND_RECEPTORS)} partners...")
+    pairings, windows, rationales = [], [], []
+    for _, row in df.iterrows():
+        profile = target_profiles.get(row["symbol"])
+        if not profile:
+            pairings.append(NO_VIABLE_PAIRING)
+            windows.append(0.0)
+            rationales.append("No GTEx v8 profile resolved for this target")
+            continue
+        partner, l2fc, why = recommend_best_e3(
+            row["ta_key"],
+            row["recommended_modality"],
+            profile,
+            e3_profiles,
+            is_secreted=is_secreted(row),
+        )
+        pairings.append(partner)
+        windows.append(l2fc)
+        rationales.append(why)
 
-    def calc_stw_v3(r):
-        base = r["S_TW"]
-        e3_bonus = 1.0 / (1.0 + math.exp(-0.7 * (r["e3_window_log2fc"] - 0.5)))
-        pan_ess_penalty = 0.25 if r["depmap_selectivity_class"] == "Pan-Essential (High Tox Risk)" else 0.0
-        return round(max(0.15, min(1.0, 0.55 * base + 0.45 * e3_bonus - pan_ess_penalty)), 4)
+    df["recommended_E3_or_receptor"] = pairings
+    df["e3_window_log2fc"] = windows
+    df["e3_pairing_rationale"] = rationales
 
-    df["S_TW_v3"] = df.apply(calc_stw_v3, axis=1)
-    df["DPS_v3"] = df.apply(
-        lambda r: round(
-            TA_WEIGHTS[r["ta_key"]]["doi"] * r["S_DoI_v3"]
-            + TA_WEIGHTS[r["ta_key"]]["deg"] * r["S_Deg"]
-            + TA_WEIGHTS[r["ta_key"]]["tw"] * r["S_TW_v3"]
-            + TA_WEIGHTS[r["ta_key"]]["clin"] * r["S_Clin"],
-            4,
+    df["S_TW_v3"] = df.apply(
+        lambda r: calc_s_tw_v3(
+            r["S_TW"],
+            r["e3_window_log2fc"],
+            r["depmap_selectivity_class"],
+            pairing=r["recommended_E3_or_receptor"],
         ),
         axis=1,
     )
+    df["DPS_v3"] = df.apply(
+        lambda r: calc_dps_v3(r["ta_key"], r["S_DoI_v3"], r["S_Deg"], r["S_TW_v3"], r["S_Clin"]),
+        axis=1,
+    )
 
-    ta_dfs = {}
-    re_ranked = []
-    for ta_key, grp in df.groupby("ta_key", sort=False):
-        g = grp.sort_values(by=["DPS_v3", "ot_overall_score"], ascending=[False, False]).reset_index(drop=True)
-        g["rank_in_ta"] = g.index + 1
-        ta_dfs[ta_key] = g
-        re_ranked.append(g)
+    ta_frames: dict[str, pd.DataFrame] = {}
+    for ta_key, group in df.groupby("ta_key", sort=False):
+        ranked = group.sort_values(
+            by=["DPS_v3", "ot_overall_score"], ascending=[False, False]
+        ).reset_index(drop=True)
+        ranked["rank_in_ta"] = ranked.index + 1
+        ta_frames[ta_key] = ranked
+    master = pd.concat(ta_frames.values(), ignore_index=True)
+    master.to_csv(V3_CSV, index=False, encoding="utf-8-sig")
 
-    master_v3 = pd.concat(re_ranked, ignore_index=True)
-    master_v3.to_csv(V3_CSV, index=False, encoding="utf-8-sig")
-
-    v3_xlsx = os.path.join(OUT_DIR, "tpd_targets_v3_by_ta.xlsx")
-    with pd.ExcelWriter(v3_xlsx, engine="openpyxl") as writer:
-        top_ws = [g[g["competitive_tier"] != "Benchmark (Clinical Degrader)"].head(10) for g in ta_dfs.values()]
-        pd.concat(top_ws, ignore_index=True).to_excel(writer, sheet_name="Top_Whitespace_v3", index=False)
-        master_v3.to_excel(writer, sheet_name="All_Targets_v3", index=False)
-        for ta_key, g in ta_dfs.items():
-            g.to_excel(writer, sheet_name=ta_key[:31], index=False)
+    xlsx = os.path.join(OUT_DIR, "tpd_targets_v3_by_ta.xlsx")
+    with pd.ExcelWriter(xlsx, engine="openpyxl") as writer:
+        whitespace = [g[g["competitive_tier"] != BENCHMARK_TIER].head(10) for g in ta_frames.values()]
+        pd.concat(whitespace, ignore_index=True).to_excel(
+            writer, sheet_name="Top_Whitespace_v3", index=False
+        )
+        master.to_excel(writer, sheet_name="All_Targets_v3", index=False)
+        for ta_key, group in ta_frames.items():
+            group.to_excel(writer, sheet_name=ta_key[:31], index=False)
         e3_df.reset_index().to_excel(writer, sheet_name="E3_GTEx_54Tissues", index=False)
 
-    md = [
-        "# 分治疗领域可降解靶点真实数据挖掘榜单（v3：融合 DepMap CRISPR + GTEx v8 54组织 E3 表达矩阵）\n",
-        "新增真实多组学维度：**DepMap 1,250+ 细胞系 CRISPR 依赖选择性**、**12 个可配体化 E3 连接酶 + ASGR1 的 GTEx v8 全 54 组织 TPM 矩阵**、以及自动计算的**最优减毒 E3 配对（$\log_2 \text{FC}$ 治疗窗）**。\n",
+    unroutable = int((master["recommended_E3_or_receptor"] == NO_VIABLE_PAIRING).sum())
+    lines = [
+        "# 分治疗领域可降解靶点榜单（v4：靶点 × E3 共表达治疗窗）\n",
+        "治疗窗按**每个组织的 min(靶点 TPM, E3 TPM)** 计算：降解剂只在靶点和 E3 同时存在的细胞里起作用。",
+        "v3 版本用的是 E3 自身的组织比值、完全不看靶点，因此同一治疗领域内每个靶点拿到的治疗窗都一样。\n",
+        f"- 靶点/领域组合：{len(master)}",
+        f"- 无可用配对（共表达低于 {1.0} TPM 下限）：{unroutable}",
+        f"- E3/受体候选：{', '.join(ALL_E3_AND_RECEPTORS)}\n",
     ]
-    for ta_key, g in ta_dfs.items():
-        ta_label = g["ta_label"].iloc[0]
-        md.append(f"\n## {ta_label}\n")
-        ws = g[g["competitive_tier"] != "Benchmark (Clinical Degrader)"].head(8)
-        md.append("| 排名 | 靶点 | DPS_v3 | 推荐模态 | 最优 E3 / 受体配对 (log2FC) | DepMap 选择性 (依赖株数/最小效应) | 抑制剂临床(终止) |")
-        md.append("| :--- | :--- | :---: | :--- | :--- | :--- | :---: |")
-        for _, r in ws.iterrows():
-            dm_str = f"{r['depmap_selectivity_class'].split(' ')[0]} ({int(r['depmap_n_dep'])}株, {r['depmap_min_effect']:.2f})" if r["depmap_n_screens"] > 0 else "N/A"
-            md.append(
-                f"| #{r['rank_in_ta']} | **{r['symbol']}** | {r['DPS_v3']:.3f} | {r['recommended_modality']} | **{r['recommended_E3_or_receptor']}** ({r['e3_window_log2fc']:+.2f}) | {dm_str} | {r['ct_inhibitor_total']} ({r['ct_inhibitor_failed']}) |"
+    for ta_key, group in ta_frames.items():
+        lines.append(f"\n## {group['ta_label'].iloc[0]}\n")
+        top = group[group["competitive_tier"] != BENCHMARK_TIER].head(8)
+        lines.append(
+            "| 排名 | 靶点 | DPS_v3 | 推荐模态 | 最优 E3 / 受体 (log2FC) | 共表达依据 | DepMap 选择性 | 抑制剂临床(终止) |"
+        )
+        lines.append("| :--- | :--- | :---: | :--- | :--- | :--- | :--- | :---: |")
+        for _, r in top.iterrows():
+            depmap = (
+                f"{r['depmap_selectivity_class'].split(' ')[0]} ({int(r['depmap_n_dep'])}株, {r['depmap_min_effect']:.2f})"
+                if r["depmap_n_screens"] > 0
+                else "N/A"
             )
+            lines.append(
+                f"| #{r['rank_in_ta']} | **{r['symbol']}** | {r['DPS_v3']:.3f} | {r['recommended_modality']} "
+                f"| **{r['recommended_E3_or_receptor']}** ({r['e3_window_log2fc']:+.2f}) | {r['e3_pairing_rationale']} "
+                f"| {depmap} | {r['ct_inhibitor_total']} ({r['ct_inhibitor_failed']}) |"
+            )
+    with open(os.path.join(OUT_DIR, "mining_summary_v3.md"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
 
-    with open(os.path.join(OUT_DIR, "mining_summary_v3.md"), "w", encoding="utf-8") as f:
-        f.write("\n".join(md))
+    PROVENANCE.record("E3 window", partners=list(ALL_E3_AND_RECEPTORS), unroutable=unroutable)
+    PROVENANCE.write(os.path.join(OUT_DIR, "provenance_window.json"))
 
-    print("\nPatched v3 with full 54-tissue GTEx v8 successfully!")
+    distinct = master.groupby("ta_key")["e3_window_log2fc"].nunique().to_dict()
+    print(f"\nDone. {len(master)} rows re-ranked -> {V3_CSV}")
+    print(f"  distinct window values per area (v3 release had 2 everywhere): {distinct}")
+    print(f"  targets with no viable pairing: {unroutable}")
 
 
 if __name__ == "__main__":

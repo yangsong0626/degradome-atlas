@@ -20,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 import pandas as pd
 
+from degradome_atlas import guardrails
+
 OT_URL = "https://api.platform.opentargets.org/api/v4/graphql"
 CT_URL = "https://clinicaltrials.gov/api/v2/studies"
 UNIPROT_URL = "https://rest.uniprot.org/uniprotkb/{acc}.json"
@@ -65,25 +67,8 @@ THERAPEUTIC_AREAS = {
     },
 }
 
-# Canonical LOF / Tumor Suppressor / Recessive Mendelian Deficiency genes (degrading them is harmful)
-EXCLUDE_LOF_GENES = {
-    # Oncology TSGs & DNA repair LOF
-    "TP53", "BRCA1", "BRCA2", "RB1", "PTEN", "APC", "VHL", "ATM", "CHEK2", "PALB2",
-    "CDKN2A", "NF1", "NF2", "MLH1", "MSH2", "MSH6", "PMS2", "STK11", "SMAD4", "BAP1",
-    "FBXW7", "ARID1A", "SMARCA4", "KMT2D", "KMT2C", "CREBBP", "EP300", "MEN1", "WT1",
-    "TSC1", "TSC2", "CDH1", "MUTYH", "RAD51C", "RAD51D", "BRIP1", "BARD1", "NBN",
-    "POLD1", "POLE", "SDHB", "SDHD", "SDHA", "FH", "FLCN", "DICER1", "SUFU", "PTCH1",
-    "TET2", "DNMT3A", "ASXL1", "RUNX1", "CEBPA", "GATA3", "STAG2", "BCOR", "PHF6",
-    "SETD2", "PBRM1", "KDM6A", "CIC", "FUBP1", "ATRX", "DAXX", "SMARCB1", "KEAP1",
-    "CUL3", "CASP8", "CYLD", "TNFAIP3", "FAT1", "NOTCH1", "MSH3", "FANCA", "FANCC",
-    "FANCD2", "MAP3K1", "PIK3R1", "RAD51B", "BLM", "CBL",
-    # Mendelian LOF in CNS / CV / Autoimmune
-    "SPAST", "ATP13A2", "POLR3A", "ABCD1", "EIF2B5", "MPZ", "OPA1", "GBA1", "PRKN",
-    "PINK1", "GRN", "SMN1", "FXN", "ACVRL1", "ENG", "SERPING1", "TTN", "DES", "LMNA",
-    "MYBPC3", "LDLR", "APOB", "ATP2C1", "AIRE", "FOXP3", "CTLA4", "IL2RA",
-}
-
-EXCLUDE_PREFIXES = ("HLA-", "IGH", "IGK", "IGL", "TRA", "TRB", "OR", "KRT", "RPL", "RPS")
+# Biological guardrails live in degradome_atlas.guardrails: one auditable table,
+# each entry naming the human phenotype that degrading the gene would reproduce.
 
 # Global caches to prevent redundant API hits
 UNIPROT_CACHE = {}
@@ -372,7 +357,7 @@ def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
         sym = t.get("approvedSymbol", "")
         if t.get("biotype") != "protein_coding":
             continue
-        if not sym or sym.startswith(EXCLUDE_PREFIXES) or sym in EXCLUDE_LOF_GENES:
+        if not sym or guardrails.is_excluded(sym):
             continue
 
         # Check hallmarks for tumor suppressor in Oncology

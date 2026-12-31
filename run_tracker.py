@@ -22,6 +22,8 @@ WEB_DIR = os.path.join(BASE_DIR, "web")
 os.makedirs(HIST_DIR, exist_ok=True)
 os.makedirs(WEB_DIR, exist_ok=True)
 
+SCORING_VERSION = "v4-coexpression-window"
+
 V3_CSV = os.path.join(OUT_DIR, "tpd_targets_v3_all.csv")
 E3_CSV = os.path.join(OUT_DIR, "e3_gtex_matrix.csv")
 
@@ -35,8 +37,14 @@ def run_live_pipeline():
     subprocess.run([sys.executable, os.path.join(BASE_DIR, "patch_gtex_e3_v3.py")], check=True)
 
 
-def compute_snapshot_diff(current_df: pd.DataFrame) -> dict:
-    """Compare current v3 CSV against the most recent archived snapshot to detect competitive alerts."""
+def compute_snapshot_diff(current_df: pd.DataFrame, reset_baseline: bool = False) -> dict:
+    """Compare the current table against the latest snapshot to detect competitive alerts.
+
+    `reset_baseline` archives a snapshot without emitting alerts. Use it after a
+    scoring change: every DPS_v3 shift would otherwise be reported as a
+    competitive event, which buries the handful of real ones. A diff is only
+    meaningful between two runs of the same scoring version.
+    """
     snaps = sorted([f for f in os.listdir(HIST_DIR) if f.startswith("snapshot_") and f.endswith(".csv")])
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     today_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M")
@@ -44,7 +52,7 @@ def compute_snapshot_diff(current_df: pd.DataFrame) -> dict:
     alerts = []
     prev_snap_name = None
 
-    if snaps:
+    if snaps and not reset_baseline:
         prev_snap_name = snaps[-1]
         prev_df = pd.read_csv(os.path.join(HIST_DIR, prev_snap_name))
         prev_map = {(r["ta_key"], r["symbol"]): r for _, r in prev_df.iterrows()}
@@ -104,6 +112,8 @@ def compute_snapshot_diff(current_df: pd.DataFrame) -> dict:
         "snapshot_list": snaps[-10:],
         "alert_count": len(alerts),
         "alerts": alerts,
+        "baseline_reset": reset_baseline,
+        "scoring_version": SCORING_VERSION,
     }
     with open(os.path.join(OUT_DIR, "tracker_diff.json"), "w", encoding="utf-8") as f:
         json.dump(diff_obj, f, ensure_ascii=False, indent=2)
@@ -143,6 +153,11 @@ def build_web_data_bundle(diff_obj: dict):
 def main():
     parser = argparse.ArgumentParser(description="TPD Target Miner Automated Periodic Tracker")
     parser.add_argument("--build-web-only", action="store_true", help="Skip live API pull; rebuild snapshot & web/data.js from current v3 CSVs")
+    parser.add_argument(
+        "--reset-baseline",
+        action="store_true",
+        help="Archive a snapshot without emitting alerts. Run this once after a scoring change.",
+    )
     args = parser.parse_args()
 
     if not args.build_web_only:
@@ -152,7 +167,7 @@ def main():
         raise FileNotFoundError("v3 CSV outputs not found. Run without --build-web-only first.")
 
     df = pd.read_csv(V3_CSV)
-    diff_obj = compute_snapshot_diff(df)
+    diff_obj = compute_snapshot_diff(df, reset_baseline=args.reset_baseline)
     build_web_data_bundle(diff_obj)
     print(f"[Tracker] Completed! Alerts detected: {diff_obj['alert_count']} | Snapshot: {diff_obj['current_snapshot']}")
 
