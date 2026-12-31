@@ -50,11 +50,19 @@ Two consequences worth stating plainly:
   verdict on degradability -- haematological (`FLT3`), retinal (`PDE6A-H`) and
   tumour-restricted (`TERT`) targets are invisible to this matrix.
 
-Hepatocyte receptors (`ASGR1`, `ASGR2`) are eligible only where the hepatocyte
-is the degradation site: a liver indication, **or** a secreted protein
-synthesised in the liver (`PCSK9`, `ANGPTL3`, `APOC3` act in plasma and are made
-by hepatocytes, so their source organ is scored as the organ to reach, not as a
-liability).
+Routing receptors are gated on **cell type, not organ label**:
+
+- **Hepatocyte receptors** (`ASGR1`, `ASGR2`) act inside ASGPR-positive
+  hepatocytes and nowhere else. For a *membrane or intracellular* target the
+  cell carrying it must therefore be a hepatocyte. For a *secreted* target the
+  degrader captures it in circulation and drags it to the liver, so the source
+  organ is irrelevant — that route is reported but deliberately **not ranked**,
+  because its limiting quantity is clearance kinetics, not tissue co-expression.
+- **CNS receptors** (`SORT1`, `TREM2`) are offered only in CNS indications.
+  `TFRC`, `LRP1` and `SLC3A2` are excluded: they are blood-brain-barrier
+  *transcytosis* receptors acting at the endothelium, a separate module from the
+  lysosome-routing receptor on the target cell, and bulk parenchymal TPM cannot
+  measure transcytosis. Pairings with a CNS receptor say so in their rationale.
 
 **Built-in Biological Guardrails** (`degradome_atlas/guardrails.py`): every excluded
 gene is listed with the human phenotype that degrading it would reproduce, so an
@@ -164,19 +172,25 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
 - **P1 — `PCSK9` (Cardiovascular)** — rank #4, `DPS_v3` 0.858. Secreted, acts in
   plasma, synthesised in hepatocytes, so the liver is scored as the organ to
   reach rather than as a liability; `DCAF11` (+2.40).
+- **P0 — `CSF1R` (CNS Neuroinflammation)** — rank #1, `DPS_v3` 0.860,
+  **rationale rebuilt and now stronger than v3's**. The v3 dossier cited a `CRBN`
+  brain-over-liver gradient the pipeline never used, and CI-M6PR routing measures
+  −1.40 for this target. Routed instead through the target cell's own
+  internalising receptor, `TREM2`: CSF1R and TREM2 are both microglia-restricted,
+  joint capacity 8.5 TPM across brain regions versus 0.3 TPM in blood/liver/heart
+  (+2.84). TREM2 is 0.22 TPM in liver, so pexidartinib's hepatotoxicity is avoided
+  by construction rather than by dosing. Blood-brain-barrier transit is a separate
+  module and is not scored here.
 - **⚠ `TGFBR1 (ALK5)` (MASH / Cardiovascular)** — still rank #1 in both areas
-  (0.870 / 0.949), but **the v3 rationale is withdrawn**. The v3 dossier argued
-  that ASGR1's 2,000-fold liver-over-heart gradient routes around galunisertib's
-  valve toxicity. That gradient belongs to the receptor, not the pair: TGFBR1 is
-  4.93 TPM in liver and 3.15 TPM in heart, so the measured ASGR1 window is
-  **+0.74, not +8.31**. The hypothesis may still hold, but it needs protein-level
-  selectivity data in hepatocyte/stellate versus valve interstitial cells.
-- **⚠ `CSF1R` (CNS Neuroinflammation)** — rank #3, `DPS_v3` 0.818. The v3 dossier
-  cited a `CRBN` brain-over-liver gradient (20.3 vs 9.8 TPM), but the v3 pipeline
-  had already routed CSF1R extracellularly and never used CRBN. Recomputed on
-  real expression, CSF1R's best receptor window is **−1.40**: CI-M6PR routing
-  favours the periphery over the brain for this target. Needs re-argument or
-  withdrawal.
+  (0.870 / 0.949), but the blocker is **delivery, not selectivity**, and it is not
+  a number that can be fixed. Three layers: ASGR1's 2,000-fold gradient belongs to
+  the receptor, not the pair (measured window +0.74); the anti-fibrotic effect is
+  exerted in hepatic stellate cells while the valve toxicity is exerted in valve
+  interstitial cells, and both are TGF-β-driven myofibroblast transitions, so no
+  organ-level window separates them; and an ASGPR degrader reaches hepatocytes
+  only — the published hepatic-fibrosis LYTAC had to carry a separate antagonist
+  arm for exactly that reason. There is no validated stellate-cell uptake
+  receptor, which is now the first gate in the dossier's kill experiment.
 
 ---
 
@@ -192,6 +206,12 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
 - **Therapeutic-area organ maps are curated judgements**
   (`degradome_atlas/tissues.py`), validated against the GTEx v8 vocabulary but
   not against clinical PK. They are the most arguable input in the pipeline.
+- **Bulk tissue cannot resolve cell type, and sometimes that is the whole
+  question.** The clearest case in this release is `TGFBR1`: its anti-fibrotic
+  effect is exerted in hepatic stellate cells while its valve toxicity is
+  exerted in valve interstitial cells, and both are TGF-β-driven myofibroblast
+  transitions. No organ-level window addresses that. See
+  [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
 - **One release, one snapshot.** Open Targets association scores and
   ClinicalTrials.gov counts move; `output/provenance_*.json` records when each
   number was fetched and from which endpoint.

@@ -70,15 +70,35 @@ LIGANDABLE_E3S: tuple[str, ...] = (
 # (Liver 11.7, Heart_LV 11.9, Whole_Blood 35.7 TPM) and confers no tissue
 # selectivity, so its real window is near zero.
 #
-# Hepatocyte-restricted receptors. Routing to hepatocytes is a delivery
-# advantage only where the liver is the diseased organ.
+# Hepatocyte-restricted receptors. A GalNAc/ASGPR degrader acts inside
+# ASGPR-positive hepatocytes and nowhere else (ACS Cent Sci 2026,
+# 10.1021/acscentsci.6c01416, "Hepatocyte-Selective Targeted Degradation of
+# Proteins Across Compartments"). That cell-type restriction, not the organ
+# label, is what makes a pairing valid -- see degradation_site_is_hepatic.
 HEPATIC_UPTAKE_RECEPTORS: tuple[str, ...] = ("ASGR1", "ASGR2")
 # Broadly expressed or myeloid-restricted receptors, available in any indication.
 GENERAL_UPTAKE_RECEPTORS: tuple[str, ...] = ("IGF2R", "MRC1")
-UPTAKE_RECEPTORS: tuple[str, ...] = HEPATIC_UPTAKE_RECEPTORS + GENERAL_UPTAKE_RECEPTORS
-# TFRC is deliberately excluded: transferrin-receptor brain shuttles exploit
-# endothelial transcytosis, which bulk GTEx parenchymal TPM does not measure, so
-# scoring it from this matrix would assert a window the data cannot support.
+# CNS-restricted internalising receptors, offered only in CNS indications.
+# SORT1 (sortilin) is a bona fide lysosomal sorting receptor and the route used
+# for progranulin delivery; TREM2 is microglia-restricted and internalising.
+# Measured GTEx brain-over-(blood/liver/heart) log2FC: SORT1 +1.99, TREM2 +2.84,
+# against IGF2R at -2.07 -- the receptor the v3 pipeline assigned to every CNS
+# extracellular target.
+CNS_UPTAKE_RECEPTORS: tuple[str, ...] = ("SORT1", "TREM2")
+UPTAKE_RECEPTORS: tuple[str, ...] = (
+    HEPATIC_UPTAKE_RECEPTORS + GENERAL_UPTAKE_RECEPTORS + CNS_UPTAKE_RECEPTORS
+)
+# TFRC, LRP1 and SLC3A2 (CD98hc) are deliberately excluded. They are
+# blood-brain-barrier *transcytosis* receptors acting at the endothelium, a
+# separate module from the lysosome-routing receptor on the target cell: the
+# published brain LYTAC pairs an M6P degradation arm with an Angiopep-2/LRP1
+# delivery vehicle (Adv Sci 2026, 10.1002/advs.77972). Bulk parenchymal TPM does
+# not measure transcytosis capacity -- measured brain-over-tox log2FC is +0.45
+# for TFRC, +0.24 for LRP1 and +1.05 for SLC3A2, none of which reflects the
+# endothelial biology that makes them useful. Scoring them here would assert a
+# window the matrix cannot support.
+# P2RY12 is likewise excluded: microglia-restricted (+2.65) but a GPCR with no
+# established role in routing cargo to the lysosome.
 
 ALL_E3_AND_RECEPTORS: tuple[str, ...] = LIGANDABLE_E3S + UPTAKE_RECEPTORS
 
@@ -143,21 +163,56 @@ def production_organs(
     )
 
 
+# How a hepatocyte receptor is being used, which decides what the window means.
+PAIRING_TISSUE_SELECTIVE = "tissue-selective"
+PAIRING_PLASMA_SINK = "plasma-sink"
+
+
+def hepatic_pairing_mode(
+    ta_key: str, target_expr: Mapping[str, float], *, is_secreted: bool = False
+) -> str | None:
+    """How ASGR1/ASGR2 could be used for this target, or ``None`` if they cannot.
+
+    A GalNAc/ASGPR degrader is internalised by hepatocytes and acts there. Two
+    distinct uses follow, and they are not interchangeable:
+
+    ``plasma-sink`` -- the target is **secreted**. The degrader captures it in
+        circulation and drags it to hepatocytes, so where the target is made is
+        irrelevant: a sclerostin LYTAC homes to bone and clears via hepatocyte
+        ASGPR (JACS Au 2026, 10.1021/jacsau.5c00827), and a GalNAc PCSK9 LYTAC
+        depletes circulating PCSK9 in hyperlipidaemic mice (ACS Chem Biol 2026,
+        10.1021/acschembio.6c00029). This is systemic clearance, **not** tissue
+        selectivity, and the window must not be read as such.
+
+    ``tissue-selective`` -- the target is **membrane-anchored or intracellular**.
+        Then the cell bearing it must itself be an ASGPR-positive hepatocyte;
+        bulk GTEx cannot resolve cell type, so the pipeline requires the liver
+        to be the target's dominant expression organ as the closest available
+        proxy, and reports the restriction either way.
+
+    This distinction is what the v3 TGFBR1 rationale missed. TGFBR1 is a
+    single-pass membrane receptor whose anti-fibrotic effect is exerted in
+    hepatic stellate cells, not hepatocytes (EW-7197 acts on LX-2/HSC,
+    10.1007/s00018-014-1798-6), and an ASGPR degrader cannot reach HSCs -- the
+    published hepatic-fibrosis LYTAC had to carry a *separate* antagonist arm
+    for exactly that reason (JACS 2026, 10.1021/jacs.5c13607).
+    """
+    if is_secreted:
+        return PAIRING_PLASMA_SINK
+    if "Liver" in production_organs(target_expr):
+        return PAIRING_TISSUE_SELECTIVE
+    if ta_key in HEPATIC_DISEASE_TAS and float(target_expr.get("Liver", 0.0)) > 0:
+        # Liver indication, but the target is not liver-dominant: the degrader
+        # reaches hepatocytes and the target may not be on them.
+        return None
+    return None
+
+
 def degradation_site_is_hepatic(
     ta_key: str, target_expr: Mapping[str, float], *, is_secreted: bool = False
 ) -> bool:
-    """Whether the hepatocyte is where this target must be degraded.
-
-    Two ways that holds: the liver is the diseased organ, or the target is a
-    secreted protein synthesised predominantly in the liver. The second case is
-    the validated one for cardiometabolic degraders -- PCSK9, ANGPTL3 and APOC3
-    are hepatically made and act in plasma -- and keying ASGR1 eligibility only
-    on the indication excluded them while still admitting cardiac ion channels,
-    which are neither liver-made nor secreted.
-    """
-    if ta_key in HEPATIC_DISEASE_TAS:
-        return True
-    return bool(is_secreted and "Liver" in production_organs(target_expr))
+    """Whether a hepatocyte receptor is usable for this target at all."""
+    return hepatic_pairing_mode(ta_key, target_expr, is_secreted=is_secreted) is not None
 
 
 def eligible_partners(
@@ -171,14 +226,36 @@ def eligible_partners(
 
     Extracellular TPD does not use the ubiquitin-proteasome system, so cytosolic
     E3 ligases are not candidates. Hepatocyte receptors are candidates only
-    where the hepatocyte is the degradation site; elsewhere they are an
-    off-organ sink.
+    where a hepatocyte is reachable and relevant (see hepatic_pairing_mode);
+    CNS receptors only in CNS indications, since SORT1 and TREM2 sit behind the
+    blood-brain barrier and buy nothing elsewhere.
     """
     if not is_etpd(modality):
         return LIGANDABLE_E3S
-    if degradation_site_is_hepatic(ta_key, target_expr or {}, is_secreted=is_secreted):
-        return UPTAKE_RECEPTORS
-    return GENERAL_UPTAKE_RECEPTORS
+    partners = GENERAL_UPTAKE_RECEPTORS
+    mode = hepatic_pairing_mode(ta_key, target_expr or {}, is_secreted=is_secreted)
+    # Only the tissue-selective use is rankable by a co-expression window. The
+    # plasma-sink use is reported separately: see plasma_sink_available.
+    if mode == PAIRING_TISSUE_SELECTIVE:
+        partners += HEPATIC_UPTAKE_RECEPTORS
+    if ta_key == "CNS_Neurodegeneration":
+        partners += CNS_UPTAKE_RECEPTORS
+    return partners
+
+
+def plasma_sink_available(
+    ta_key: str, modality: str, target_expr: Mapping[str, float], *, is_secreted: bool = False
+) -> bool:
+    """Whether an ASGPR plasma-clearance route exists for this target.
+
+    Deliberately not folded into the ranked window. For a secreted target the
+    limiting quantity is plasma clearance kinetics -- affinity, valency, dosing
+    interval -- not tissue co-expression, and this pipeline measures only the
+    latter. Reporting it as a window would be a number the matrix cannot support.
+    """
+    return is_etpd(modality) and hepatic_pairing_mode(
+        ta_key, target_expr, is_secreted=is_secreted
+    ) == PAIRING_PLASMA_SINK
 
 
 def scoring_organs(
@@ -259,7 +336,35 @@ def recommend_best_e3(
         f"min(target,{best}) capacity {dis:.1f} TPM in disease organ vs "
         f"{tox:.1f} TPM in {tox_label}{runner_up}"
     )
+    if plasma_sink_available(ta_key, modality, target_expr, is_secreted=is_secreted):
+        rationale += (
+            " | an ASGPR plasma-clearance route is also available for this secreted target "
+            "and is deliberately not ranked here: its limiting quantity is clearance kinetics, "
+            "not tissue co-expression"
+        )
+    if best in CNS_UPTAKE_RECEPTORS:
+        rationale += (
+            " | needs a separate blood-brain-barrier module (TfR1/CD98hc shuttle or "
+            "Angiopep-2/LRP1 vehicle); this window scores the target cell, not BBB transit"
+        )
     return best, round(l2fc, 2), rationale
+
+
+def pairing_mode(
+    partner: str, ta_key: str, target_expr: Mapping[str, float], *, is_secreted: bool = False
+) -> str:
+    """What the window for this pairing actually means."""
+    if partner == NO_VIABLE_PAIRING:
+        return "none"
+    if partner in HEPATIC_UPTAKE_RECEPTORS:
+        return hepatic_pairing_mode(ta_key, target_expr, is_secreted=is_secreted) or "none"
+    if partner in CNS_UPTAKE_RECEPTORS:
+        return "tissue-selective (BBB module required)"
+    if is_secreted and hepatic_pairing_mode(
+        ta_key, target_expr, is_secreted=True
+    ) == PAIRING_PLASMA_SINK:
+        return f"{PAIRING_TISSUE_SELECTIVE} (+ unranked ASGPR {PAIRING_PLASMA_SINK})"
+    return PAIRING_TISSUE_SELECTIVE
 
 
 def e3_window_bonus(log2fc: float) -> float:

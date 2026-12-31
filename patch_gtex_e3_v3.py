@@ -32,6 +32,7 @@ from degradome_atlas.scoring import (
     NO_VIABLE_PAIRING,
     calc_dps_v3,
     calc_s_tw_v3,
+    pairing_mode,
     recommend_best_e3,
 )
 from degradome_atlas.tissues import GTEX_V8_TISSUES
@@ -45,15 +46,14 @@ BENCHMARK_TIER = "Benchmark (Clinical Degrader)"
 
 
 def is_secreted(row) -> bool:
-    """Whether UniProt / Open Targets annotate the target as secreted.
+    """Whether UniProt annotates the target as secreted.
 
-    A secreted protein acts in plasma, so its degradation site is where it is
-    made -- see scoring.scoring_organs.
+    Read from `subcellular_locations` only. The `protein_class` bucket
+    "Non-enzymatic / Scaffold / Secreted" names three different things at once,
+    so matching on it would mark every scaffold protein secreted and hand them a
+    hepatocyte plasma-sink pairing they cannot use.
     """
-    haystack = " ".join(
-        str(row.get(field, "")) for field in ("subcellular_locations", "protein_class")
-    ).lower()
-    return "secreted" in haystack
+    return "secreted" in str(row.get("subcellular_locations", "")).lower()
 
 
 def load_matrix(path: str) -> dict[str, dict[str, float]]:
@@ -101,28 +101,32 @@ def main() -> None:
     df.columns = [c.lstrip("\ufeff") for c in df.columns]
 
     print(f"\n2. Pairing {len(df)} target/area rows against {len(ALL_E3_AND_RECEPTORS)} partners...")
-    pairings, windows, rationales = [], [], []
+    pairings, windows, rationales, modes = [], [], [], []
     for _, row in df.iterrows():
         profile = target_profiles.get(row["symbol"])
         if not profile:
             pairings.append(NO_VIABLE_PAIRING)
             windows.append(0.0)
             rationales.append("No GTEx v8 profile resolved for this target")
+            modes.append("none")
             continue
+        secreted = is_secreted(row)
         partner, l2fc, why = recommend_best_e3(
             row["ta_key"],
             row["recommended_modality"],
             profile,
             e3_profiles,
-            is_secreted=is_secreted(row),
+            is_secreted=secreted,
         )
         pairings.append(partner)
         windows.append(l2fc)
         rationales.append(why)
+        modes.append(pairing_mode(partner, row["ta_key"], profile, is_secreted=secreted))
 
     df["recommended_E3_or_receptor"] = pairings
     df["e3_window_log2fc"] = windows
     df["e3_pairing_rationale"] = rationales
+    df["pairing_mode"] = modes
 
     df["S_TW_v3"] = df.apply(
         lambda r: calc_s_tw_v3(
@@ -192,6 +196,7 @@ def main() -> None:
     PROVENANCE.record("E3 window", partners=list(ALL_E3_AND_RECEPTORS), unroutable=unroutable)
     PROVENANCE.write(os.path.join(OUT_DIR, "provenance_window.json"))
 
+    print(f"  pairing modes: {master['pairing_mode'].value_counts().to_dict()}")
     distinct = master.groupby("ta_key")["e3_window_log2fc"].nunique().to_dict()
     print(f"\nDone. {len(master)} rows re-ranked -> {V3_CSV}")
     print(f"  distinct window values per area (v3 release had 2 everywhere): {distinct}")

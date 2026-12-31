@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-31T15:55:40+00:00",
-  "finished_utc": "2026-12-31T15:55:41+00:00",
+  "started_utc": "2026-12-31T16:15:04+00:00",
+  "finished_utc": "2026-12-31T16:15:05+00:00",
   "offline": false,
   "sources": {
     "E3 window": {
@@ -21,7 +21,9 @@
         "ASGR1",
         "ASGR2",
         "IGF2R",
-        "MRC1"
+        "MRC1",
+        "SORT1",
+        "TREM2"
       ],
       "unroutable": 27
     }

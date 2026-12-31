@@ -89,10 +89,23 @@ def test_window_distinguishes_targets_within_one_therapeutic_area():
 # channels (KCNJ2, KCNH2, ATP1A2) into the Cardiovascular top 15.
 # --------------------------------------------------------------------------
 
-def test_asgr1_is_not_eligible_outside_a_hepatic_indication():
-    assert "ASGR1" in scoring.eligible_partners("MASH_Metabolic", "eTPD (LYTAC / MoDE-A)")
-    assert "ASGR1" not in scoring.eligible_partners("Cardiovascular", "eTPD (LYTAC / AbTAC)")
-    assert "ASGR1" not in scoring.eligible_partners("CNS_Neurodegeneration", "eTPD (LYTAC / AbTAC)")
+def test_asgr1_needs_a_hepatocyte_target_not_just_a_liver_indication():
+    """A liver indication is not enough: the degrader acts inside hepatocytes,
+    so the target has to be on one."""
+    liver_dominant = profile(Liver=80.0, Lung=2.0)
+    not_liver_dominant = profile(Lung=30.0, Spleen=25.0, Liver=4.0)
+    assert "ASGR1" in scoring.eligible_partners(
+        "MASH_Metabolic", "eTPD (LYTAC / MoDE-A)", liver_dominant
+    )
+    assert "ASGR1" not in scoring.eligible_partners(
+        "MASH_Metabolic", "eTPD (LYTAC / MoDE-A)", not_liver_dominant
+    )
+    assert "ASGR1" not in scoring.eligible_partners(
+        "Cardiovascular", "eTPD (LYTAC / AbTAC)", not_liver_dominant
+    )
+    assert "ASGR1" not in scoring.eligible_partners(
+        "CNS_Neurodegeneration", "eTPD (LYTAC / AbTAC)", not_liver_dominant
+    )
 
 
 def test_cardiac_channel_gets_no_hepatic_window():
@@ -228,10 +241,13 @@ def test_hepatic_receptor_is_offered_to_a_liver_made_secreted_target():
     assert scoring.degradation_site_is_hepatic(
         "Cardiovascular", pcsk9_like, is_secreted=True
     )
-    partners = scoring.eligible_partners(
+    assert scoring.plasma_sink_available(
         "Cardiovascular", "eTPD (LYTAC / MoDE-A)", pcsk9_like, is_secreted=True
     )
-    assert "ASGR1" in partners
+    # Available, but not ranked: see test_plasma_sink_is_reported_but_never_ranked.
+    assert "ASGR1" not in scoring.eligible_partners(
+        "Cardiovascular", "eTPD (LYTAC / MoDE-A)", pcsk9_like, is_secreted=True
+    )
 
 
 def test_a_cardiac_channel_is_still_refused_the_hepatic_receptor():
@@ -239,10 +255,14 @@ def test_a_cardiac_channel_is_still_refused_the_hepatic_receptor():
     assert not scoring.degradation_site_is_hepatic(
         "Cardiovascular", kcnj2_like, is_secreted=False
     )
-    # Even mislabelled as secreted it fails, because the liver is not its source.
-    assert not scoring.degradation_site_is_hepatic(
-        "Cardiovascular", kcnj2_like, is_secreted=True
+    receptors = {
+        "ASGR1": profile(Liver=408.8, Heart_Left_Ventricle=0.18, Heart_Atrial_Appendage=0.41),
+        "IGF2R": flat(12.0),
+    }
+    partner, l2fc, _ = scoring.recommend_best_e3(
+        "Cardiovascular", "eTPD (LYTAC / AbTAC)", kcnj2_like, receptors
     )
+    assert partner != "ASGR1"
 
 
 def test_source_organ_is_not_also_scored_as_a_liability():
@@ -276,3 +296,121 @@ def test_unroutable_reason_separates_absent_target_from_absent_ligase():
         "Oncology", "UPS (PROTAC / Molecular Glue)", present_target, silent_e3
     )
     assert "no E3 co-expresses" in reason2
+
+
+# --------------------------------------------------------------------------
+# Hepatocyte receptors: cell type, not organ label
+#
+# A GalNAc/ASGPR degrader acts inside ASGPR-positive hepatocytes
+# (10.1021/acscentsci.6c01416). Whether that helps depends on whether the
+# target is on a hepatocyte, which is a different question from whether the
+# indication is a liver disease.
+# --------------------------------------------------------------------------
+
+def test_secreted_target_uses_the_hepatocyte_as_a_plasma_sink():
+    """A sclerostin LYTAC homes to bone and clears via hepatocyte ASGPR
+    (10.1021/jacsau.5c00827): where the target is made does not matter."""
+    bone_made_secreted = profile(Muscle_Skeletal=40.0, Liver=0.1)
+    assert scoring.hepatic_pairing_mode(
+        "Cardiovascular", bone_made_secreted, is_secreted=True
+    ) == scoring.PAIRING_PLASMA_SINK
+
+
+def test_membrane_target_needs_the_liver_to_be_its_dominant_organ():
+    liver_dominant = profile(Liver=80.0, Lung=2.0)
+    assert scoring.hepatic_pairing_mode(
+        "MASH_Metabolic", liver_dominant
+    ) == scoring.PAIRING_TISSUE_SELECTIVE
+
+
+def test_tgfbr1_like_membrane_target_is_refused_the_hepatocyte_receptor():
+    """TGFBR1 is a single-pass membrane receptor expressed broadly (liver 4.93,
+    heart 3.15 TPM). Its anti-fibrotic effect is exerted in hepatic stellate
+    cells (10.1007/s00018-014-1798-6), which an ASGPR degrader cannot reach --
+    the published hepatic-fibrosis LYTAC needed a separate HSC antagonist arm
+    (10.1021/jacs.5c13607)."""
+    tgfbr1_like = profile(
+        Liver=4.93, Heart_Left_Ventricle=3.15, Brain_Cortex=2.52, Whole_Blood=12.81,
+        Lung=6.0, Spleen=5.0, Artery_Aorta=7.0,
+    )
+    assert scoring.hepatic_pairing_mode("MASH_Metabolic", tgfbr1_like) is None
+    assert "ASGR1" not in scoring.eligible_partners(
+        "MASH_Metabolic", "eTPD (LYTAC / AbTAC)", tgfbr1_like
+    )
+
+
+def test_pairing_mode_labels_what_the_window_means():
+    secreted = profile(Liver=25.0)
+    assert scoring.pairing_mode(
+        "ASGR1", "MASH_Metabolic", secreted, is_secreted=True
+    ) == scoring.PAIRING_PLASMA_SINK
+    assert scoring.pairing_mode("DCAF16", "Oncology", secreted) == scoring.PAIRING_TISSUE_SELECTIVE
+    assert scoring.pairing_mode(scoring.NO_VIABLE_PAIRING, "Oncology", secreted) == "none"
+
+
+def test_plasma_sink_is_reported_but_never_ranked():
+    """A secreted target's ASGPR route is real but not scorable here: the
+    limiting quantity is clearance kinetics, not tissue co-expression."""
+    bone_made_secreted = profile(Muscle_Skeletal=40.0, Liver=0.1)
+    assert scoring.plasma_sink_available(
+        "Cardiovascular", "eTPD (LYTAC / MoDE-A)", bone_made_secreted, is_secreted=True
+    )
+    partners = scoring.eligible_partners(
+        "Cardiovascular", "eTPD (LYTAC / MoDE-A)", bone_made_secreted, is_secreted=True
+    )
+    assert "ASGR1" not in partners, "the plasma-sink route must not enter the ranked window"
+
+
+def test_plasma_sink_route_is_surfaced_in_the_rationale():
+    receptors = {"IGF2R": flat(12.0), "MRC1": flat(5.0)}
+    secreted = profile(Lung=30.0, Muscle_Skeletal=20.0, Liver=0.2)
+    _, _, why = scoring.recommend_best_e3(
+        "Oncology", "eTPD (LYTAC / MoDE-A)", secreted, receptors, is_secreted=True
+    )
+    assert "ASGPR plasma-clearance route" in why
+
+
+# --------------------------------------------------------------------------
+# CNS routing
+# --------------------------------------------------------------------------
+
+def test_cns_receptors_are_offered_only_in_cns_indications():
+    target = profile(Brain_Cortex=10.0)
+    cns = scoring.eligible_partners("CNS_Neurodegeneration", "eTPD (LYTAC / AbTAC)", target)
+    assert "TREM2" in cns and "SORT1" in cns
+    for ta in ("Oncology", "Cardiovascular", "MASH_Metabolic", "Autoimmune_Inflammation"):
+        partners = scoring.eligible_partners(ta, "eTPD (LYTAC / AbTAC)", target)
+        assert "TREM2" not in partners and "SORT1" not in partners
+
+
+def test_microglial_target_pairs_with_a_microglial_receptor():
+    """CSF1R and TREM2 are both microglia-restricted, so their joint capacity is
+    brain-restricted. The v3 pipeline gave every CNS extracellular target
+    CI-M6PR, whose measured brain-over-tox window is negative."""
+    receptors = {
+        "IGF2R": profile(Brain_Cortex=4.4, Whole_Blood=35.7, Liver=11.7, Heart_Left_Ventricle=11.9),
+        "TREM2": profile(
+            Brain_Cortex=8.5, Brain_Frontal_Cortex_BA9=8.5, Brain_Substantia_nigra=20.0,
+            Brain_Hippocampus=8.5, Brain_Anterior_cingulate_cortex_BA24=8.5,
+            Whole_Blood=0.5, Liver=0.2, Heart_Left_Ventricle=0.3,
+        ),
+        "MRC1": profile(Brain_Cortex=0.7, Whole_Blood=0.7, Liver=8.5, Heart_Left_Ventricle=1.9),
+    }
+    csf1r_like = profile(
+        Brain_Cortex=10.7, Brain_Frontal_Cortex_BA9=10.0, Brain_Substantia_nigra=10.0,
+        Brain_Hippocampus=10.0, Brain_Anterior_cingulate_cortex_BA24=10.0,
+        Whole_Blood=29.5, Liver=2.5, Heart_Left_Ventricle=4.1,
+    )
+    partner, l2fc, why = scoring.recommend_best_e3(
+        "CNS_Neurodegeneration", "eTPD (LYTAC / AbTAC)", csf1r_like, receptors
+    )
+    assert partner == "TREM2"
+    assert l2fc > 2.0
+    assert "blood-brain-barrier module" in why
+
+
+def test_bbb_transcytosis_receptors_are_not_scored_as_routing_partners():
+    """TfR1, LRP1 and CD98hc act at the endothelium, which bulk parenchymal TPM
+    does not measure (10.1186/s12987-026-00812-7)."""
+    for symbol in ("TFRC", "LRP1", "SLC3A2", "P2RY12"):
+        assert symbol not in scoring.ALL_E3_AND_RECEPTORS
