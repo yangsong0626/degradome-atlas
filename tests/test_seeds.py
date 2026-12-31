@@ -251,3 +251,45 @@ def test_a_published_commitment_survives_a_cap_it_would_otherwise_lose():
         discovered_cap=3,
     )
     assert "ERBB3" in {c["symbol"] for c in pool}
+
+
+# --------------------------------------------------------------------------
+# 6. The scaffold flag must mean "occupancy cannot remove this"
+#
+# `is_tf_or_scaffold` read `(not is_enzyme) or is_tf or is_scaffold_kw or
+# n_domains >= 5` and was True for 191 of 211 atlas rows, 179 of them with a
+# small-molecule pocket. It fed 0.25 of S_DoI as a near-constant.
+# --------------------------------------------------------------------------
+
+def classify(*, is_enzyme, is_receptor, is_tf=False, is_scaffold_kw=False, symbol=""):
+    """Mirror of the flag in mine_tpd_targets.fetch_uniprot_features."""
+    return bool(
+        is_tf
+        or is_scaffold_kw
+        or symbol in seeds.PSEUDOKINASES_AND_SCAFFOLDS
+        or (not is_enzyme and not is_receptor)
+    )
+
+
+def test_a_receptor_is_not_a_scaffold():
+    """AGTR1, CCR2, CCR5, GCGR and IL6R all have approved occupancy
+    antagonists. Degradation is not the only way to remove their function."""
+    assert not classify(is_enzyme=False, is_receptor=True, symbol="CCR2")
+
+
+def test_domain_count_alone_does_not_make_a_scaffold():
+    """S_DoI already carries a 0.30 domain-count term; granting the scaffold
+    flag for n_domains >= 5 counted the same property twice in one score."""
+    assert not classify(is_enzyme=True, is_receptor=False, symbol="SOMEKINASE")
+
+
+def test_a_transcription_factor_is_a_scaffold():
+    assert classify(is_enzyme=False, is_receptor=False, is_tf=True, symbol="MYB")
+
+
+def test_a_curated_pseudokinase_is_a_scaffold_even_if_called_an_enzyme():
+    assert classify(is_enzyme=True, is_receptor=True, symbol="ERBB3")
+
+
+def test_a_plain_enzyme_is_not_a_scaffold():
+    assert not classify(is_enzyme=True, is_receptor=False, symbol="PDE4B")

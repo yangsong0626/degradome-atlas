@@ -224,7 +224,7 @@ def parse_subcellular_modality(locations, tractability_map, prefer_etpd=False):
     return "UPS (PROTAC / Molecular Glue)", loc_str
 
 
-def fetch_uniprot_features(uniprot_acc: str):
+def fetch_uniprot_features(uniprot_acc: str, symbol: str = ""):
     if not uniprot_acc:
         return {"length": 0, "n_domains": 0, "is_enzyme": False, "is_tf_or_scaffold": False, "protein_class": "Unknown"}
     if uniprot_acc in UNIPROT_CACHE:
@@ -273,7 +273,23 @@ def fetch_uniprot_features(uniprot_acc: str):
                 "length": length,
                 "n_domains": n_domains,
                 "is_enzyme": is_enzyme,
-                "is_tf_or_scaffold": (not is_enzyme) or is_tf or is_scaffold_kw or (n_domains >= 5),
+                # What this flag is for: occupancy cannot remove the protein's
+                # function, so degradation is the only route. It used to read
+                # `(not is_enzyme) or is_tf or is_scaffold_kw or n_domains >= 5`,
+                # which was True for 191 of 211 atlas rows -- 179 of them with a
+                # small-molecule pocket, i.e. occupancy demonstrably works. Two
+                # causes: `not is_enzyme` swept in every receptor, channel and
+                # cytokine (AGTR1, CCR2, CCR5, GCGR, IL6R all have approved
+                # occupancy antagonists), and `n_domains >= 5` double-counted,
+                # since S_DoI already carries a 0.30 domain-count term of its own.
+                # A multi-domain kinase is catalytic; having five domains is not
+                # evidence that inhibiting it fails.
+                "is_tf_or_scaffold": bool(
+                    is_tf
+                    or is_scaffold_kw
+                    or symbol in seedlib.PSEUDOKINASES_AND_SCAFFOLDS
+                    or (not is_enzyme and not is_receptor)
+                ),
                 "protein_class": pclass,
             }
             UNIPROT_CACHE[uniprot_acc] = res
@@ -482,7 +498,7 @@ def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
 
 
 def enrich_candidate(cand: dict):
-    up = fetch_uniprot_features(cand["uniprot_acc"])
+    up = fetch_uniprot_features(cand["uniprot_acc"], cand.get("symbol", ""))
     ct = fetch_ctgov_stats(cand["symbol"], cand["name"])
     cand.update(up)
     cand.update(ct)

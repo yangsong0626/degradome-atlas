@@ -232,6 +232,23 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
   routing class so that membrane and secreted targets are not ranked below every
   kinase on evidence they can never earn, but nothing corrects for attention
   bias itself. A genuinely degradable but understudied protein still scores low.
+- **Modality is assigned from where the protein normally lives, not from where
+  the pathogenic species is.** `parse_subcellular_modality` reads
+  `subcellular_locations`, so NOTCH3 reads as a membrane receptor and is routed
+  to a cytosolic E3 (RNF114). In CADASIL the species to clear is the shed,
+  aggregated NOTCH3 ectodomain deposited around vascular smooth muscle as
+  granular osmiophilic material (PubMed 19069156,
+  [doi:10.1111/nan.12248](https://doi.org/10.1111/nan.12248)); no cytosolic E3
+  reaches it. The same question has different answers for HTT (cytosolic
+  aggregates, UPS is right), SNCA, MAPT and APP. A pathogenic-species layer is
+  not implemented; see
+  [`docs/whitespace_shortlist.md`](docs/whitespace_shortlist.md).
+- **A wide window is not a window when the toxicity cell lives in the disease
+  organ.** TUBB4A carries the widest window in the atlas (log2FC 4.78) purely
+  because it is brain-enriched, and it is brain-enriched because
+  oligodendrocytes and neurons need it
+  ([doi:10.7554/eLife.52986](https://doi.org/10.7554/eLife.52986)). The screen
+  excludes it by hand; the window arithmetic cannot.
 - **`PSEUDOKINASES_AND_SCAFFOLDS` and `FAMILIES` are hand-maintained lists.**
   Both were hand-written rather than inferred, deliberately: inferring the
   scaffold flag from the Open Targets `approvedName` scored ERBB3 -- the
