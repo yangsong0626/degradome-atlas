@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-31T16:45:16+00:00",
-  "finished_utc": "2026-12-31T16:45:17+00:00",
+  "started_utc": "2026-12-31T20:42:20+00:00",
+  "finished_utc": "2026-12-31T20:42:21+00:00",
   "offline": false,
   "sources": {
     "E3 window": {
@@ -25,7 +25,7 @@
         "SORT1",
         "TREM2"
       ],
-      "unroutable": 27
+      "unroutable": 18
     }
   }
 }

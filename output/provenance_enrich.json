@@ -1,40 +1,22 @@
 {
-  "started_utc": "2026-12-31T15:52:01+00:00",
-  "finished_utc": "2026-12-31T15:52:25+00:00",
+  "started_utc": "2026-12-31T20:42:19+00:00",
+  "finished_utc": "2026-12-31T20:42:19+00:00",
   "offline": false,
   "sources": {
-    "Open Targets v4 (depMapEssentiality, geneticConstraint)": {
-      "calls": 124,
-      "endpoint": "https://api.platform.opentargets.org/api/v4/graphql"
-    },
-    "GTEx Portal v2 (reference/gene)": {
-      "calls": 117,
-      "endpoint": "https://gtexportal.org/api/v2/reference/gene"
-    },
-    "GTEx Portal v2 (medianGeneExpression)": {
-      "calls": 117,
-      "endpoint": "https://gtexportal.org/api/v2/expression/medianGeneExpression",
-      "dataset": "gtex_v8"
-    },
     "GTEx target profiles": {
       "calls": 1,
-      "resolved": 124,
-      "requested": 124,
-      "failures": []
+      "resolved": 167,
+      "requested": 170,
+      "failures": [
+        "COXFA4",
+        "GUCY1A1",
+        "STING1"
+      ]
     },
     "Guardrails": {
       "calls": 1,
       "removed": [
-        "ATP1A2",
-        "ATP1A3",
-        "CACNA1A",
-        "GAA",
-        "KCND3",
-        "KCNH2",
-        "KCNJ2",
-        "KCNQ1",
-        "SCN5A",
-        "SLC6A3"
+        "GAA"
       ]
     }
   }

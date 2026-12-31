@@ -101,7 +101,7 @@ degradome-atlas/
 │   └── target_dossiers_top5.md
 └── output/
     ├── tpd_targets_v3_all.csv     # Master table, re-ranked
-    ├── target_gtex_matrix.csv     # 124 targets x 54 tissues
+    ├── target_gtex_matrix.csv     # 170 targets x 54 tissues
     ├── e3_gtex_matrix.csv         # 16 ligases/receptors x 54 tissues
     ├── provenance_*.json          # Endpoints, dataset versions, fetch timestamps
     └── history/                   # Snapshots for competitive diffing
@@ -214,10 +214,30 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
   that whole target class the tox side of the window measures a compartment
   where the toxicity does not occur. No amount of window arithmetic fixes this;
   it is recorded in `tissues.py` and in the audit.
-- **The seed set misses more than half of the field's actual battleground.**
-  Of 23 targets with a clinical-stage degrader, only 7 are in this atlas. BTK has
-  three Phase 3 degrader trials running and is not in the target universe at all.
-  Scoring cannot fix a target that never entered the candidate pool.
+- **The candidate pool is now built on degradability, and what it drops is
+  counted.** This was the atlas's largest defect and is fixed, but the fix is
+  worth reading as a limitation of what came before: of 23 targets with a
+  clinical-stage degrader, only 7 used to be in the atlas, and BTK -- three
+  Phase 3 degrader trials -- was absent entirely. The cause was not a short seed
+  list. `prefilter_and_prepare` ended with `return res[:30]` and gave curated
+  seeds no exemption, so 26 of 63 seed symbols were fetched and then silently
+  truncated; and the preliminary score it cut on put 60% of its weight on
+  disease association, which is how 18 PDE paralogues entered a degrader atlas.
+  See [`degradome_atlas/seeds.py`](degradome_atlas/seeds.py) and the fifth
+  section of [`docs/competitive_landscape.md`](docs/competitive_landscape.md).
+  All 23 are now in the pool and 0 blind spots remain.
+- **Degradability is scored from Open Targets tractability buckets, which
+  reflect research attention as much as biology.** "Database Ubiquitination" and
+  "Literature" accrue to well-studied proteins. The score is normalised within
+  routing class so that membrane and secreted targets are not ranked below every
+  kinase on evidence they can never earn, but nothing corrects for attention
+  bias itself. A genuinely degradable but understudied protein still scores low.
+- **`PSEUDOKINASES_AND_SCAFFOLDS` and `FAMILIES` are hand-maintained lists.**
+  Both were hand-written rather than inferred, deliberately: inferring the
+  scaffold flag from the Open Targets `approvedName` scored ERBB3 -- the
+  canonical pseudokinase scaffold -- at zero, because it is named "erb-b2
+  receptor tyrosine kinase 3". The lists are therefore correct where they reach
+  and silent where they do not.
 - **Bulk tissue cannot resolve cell type, and sometimes that is the whole
   question.** The clearest case in this release is `TGFBR1`: its anti-fibrotic
   effect is exerted in hepatic stellate cells while its valve toxicity is

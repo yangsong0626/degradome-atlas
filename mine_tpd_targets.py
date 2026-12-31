@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 import pandas as pd
 
-from degradome_atlas import guardrails, landscape
+from degradome_atlas import guardrails, landscape, seeds as seedlib
 
 OT_URL = "https://api.platform.opentargets.org/api/v4/graphql"
 CT_URL = "https://clinicaltrials.gov/api/v2/studies"
@@ -35,35 +35,35 @@ THERAPEUTIC_AREAS = {
         "label": "肿瘤学 (Oncology)",
         "weights": {"doi": 0.35, "deg": 0.25, "tw": 0.15, "clin": 0.25},
         "prefer_etpd": False,
-        "seed_symbols": ["WRN", "PTK2", "AURKA", "PTPN11", "CDK2", "KAT6A", "SMARCA2", "BCL2L1", "SOS1", "MAPK1", "BTK", "ESR1", "AR", "BRAF", "STAT3"],
+        "seed_symbols": ["WRN", "PTK2", "AURKA", "PTPN11", "CDK2", "KAT6A", "SMARCA2", "BCL2L1", "SOS1", "MAPK1", "BTK", "ESR1", "AR", "BRAF", "STAT3", "BCL6", "RBM39", "KIF18A", "GSPT1", "BRD4", "CDK4", "IKZF1", "IKZF3", "MYB"],
     },
     "Autoimmune_Inflammation": {
         "efo_id": "MONDO_0007179",
         "label": "自身免疫与炎症 (Autoimmune & I&I)",
         "weights": {"doi": 0.30, "deg": 0.25, "tw": 0.20, "clin": 0.25},
         "prefer_etpd": False,
-        "seed_symbols": ["IRAK4", "TYK2", "STAT6", "NLRP3", "RORC", "STING1", "RIPK1", "RIPK2", "PTPN22", "PTPN2", "IL12B", "CD40", "BTK", "STAT3", "JAK1", "SYK"],
+        "seed_symbols": ["IRAK4", "TYK2", "STAT6", "NLRP3", "RORC", "STING1", "RIPK1", "RIPK2", "PTPN22", "PTPN2", "IL12B", "CD40", "BTK", "STAT3", "JAK1", "SYK", "IRF5", "IKZF1", "IKZF3", "BRD4"],
     },
     "CNS_Neurodegeneration": {
         "efo_id": "MONDO_0005559",
         "label": "神经退行性 (CNS & Neurodegeneration)",
         "weights": {"doi": 0.35, "deg": 0.25, "tw": 0.15, "clin": 0.25},
         "prefer_etpd": False,
-        "seed_symbols": ["LRRK2", "MAPT", "SNCA", "HTT", "TARDBP", "SOD1", "VCP", "APP", "BACE1", "RIPK1", "NLRP3", "TYK2", "GSK3B", "CSNK1D"],
+        "seed_symbols": ["LRRK2", "MAPT", "SNCA", "HTT", "TARDBP", "SOD1", "VCP", "APP", "BACE1", "RIPK1", "NLRP3", "TYK2", "GSK3B", "CSNK1D", "IRAK4", "BTK", "STAT6"],
     },
     "Cardiovascular": {
         "efo_id": "MONDO_0004995",
         "label": "心血管疾病 (Cardiovascular)",
         "weights": {"doi": 0.25, "deg": 0.25, "tw": 0.20, "clin": 0.30},
         "prefer_etpd": True,
-        "seed_symbols": ["PCSK9", "ANGPTL3", "LPA", "APOC3", "FXI", "F11", "SOS1", "PTPN11", "ROCK2", "MYH7", "IL6", "NLRP3", "PDE5A"],
+        "seed_symbols": ["PCSK9", "ANGPTL3", "LPA", "APOC3", "FXI", "F11", "SOS1", "PTPN11", "ROCK2", "MYH7", "IL6", "NLRP3", "PDE5A", "BRD4", "STAT3"],
     },
     "MASH_Metabolic": {
         "efo_id": "MONDO_0007027",
         "label": "代谢与肝纤维化 (MASH / Metabolic)",
         "weights": {"doi": 0.30, "deg": 0.25, "tw": 0.20, "clin": 0.25},
         "prefer_etpd": True,
-        "seed_symbols": ["PNPLA3", "HSD17B13", "DGAT2", "ACACA", "FASN", "MAP3K5", "CCR2", "CCR5", "LGALS3", "LOXL2", "TGFBR1", "NLRP3", "PCSK9", "PDE4B", "GCGR"],
+        "seed_symbols": ["PNPLA3", "HSD17B13", "DGAT2", "ACACA", "FASN", "MAP3K5", "CCR2", "CCR5", "LGALS3", "LOXL2", "TGFBR1", "NLRP3", "PCSK9", "PDE4B", "GCGR", "BRD4", "STAT3", "IRAK4"],
     },
 }
 
@@ -340,7 +340,9 @@ def fetch_ctgov_stats(symbol: str, approved_name: str):
 
 
 def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
-    seed_set = set(ta_cfg.get("seed_symbols", []))
+    # A published dossier or a shipped top-5 rank is a curated commitment: it is
+    # seeded like a hand-written seed, so a pool rebuild cannot silently retract it.
+    seed_set = set(ta_cfg.get("seed_symbols", [])) | seedlib.published_commitments(ta_key)
     seen_syms = {r["target"]["approvedSymbol"] for r in raw_rows if r.get("target")}
 
     # Pull any missing curated seed targets (for positive-control calibration & known GOF/scaffold coverage)
@@ -393,6 +395,10 @@ def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
                 uniprot_acc = p.get("id", "")
                 break
 
+        name_l = (t.get("approvedName") or "").lower()
+        is_tf_or_scaffold = any(
+            k in name_l for k in ("transcription factor", "scaffold", "adaptor", "pseudokinase")
+        )
         n_safety_flags = len({s.get("event") for s in (t.get("safetyLiabilities") or []) if s.get("event")})
         pr_clin = any(t_map.get(("PR", k), False) for k in ["Approved Drug", "Advanced Clinical", "Phase 1 Clinical"])
         pr_lit = t_map.get(("PR", "Literature"), False)
@@ -402,12 +408,26 @@ def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
         sm_approved = t_map.get(("SM", "Approved Drug"), False)
         sm_ligand = any(t_map.get(("SM", k), False) for k in ["Structure with Ligand", "High-Quality Ligand", "High-Quality Pocket"])
 
-        prelim = (
-            0.35 * row["score"]
-            + 0.25 * gen_score
-            + 0.20 * (1.0 if sym in seed_set else (0.7 if doe.startswith("Aligned") else 0.2))
-            + 0.20 * (1.0 if (pr_ub or pr_binder or sm_ligand or modality.startswith("eTPD")) else 0.0)
+        # Disease association is a gate, not a ranking signal: see
+        # degradome_atlas/seeds.py. A degrader atlas should rank its candidate
+        # pool by degradability, or it fills up with whatever is most strongly
+        # annotated to the indication (18 PDEs, 6 sarcomere proteins in v4).
+        if sym not in seed_set and not seedlib.is_eligible(
+            disease_association=row["score"], genetics_score=gen_score
+        ):
+            continue
+
+        degradability = seedlib.degradability_score(
+            pr_ubiquitination=pr_ub,
+            pr_small_molecule_binder=pr_binder,
+            pr_half_life=pr_hl,
+            pr_literature=pr_lit,
+            sm_ligand_or_pocket=sm_ligand,
+            is_etpd=modality.startswith("eTPD"),
+            is_scaffold_or_tf=is_tf_or_scaffold,
+            symbol=sym,
         )
+        prelim = degradability
 
         candidates.append({
             "ta_key": ta_key,
@@ -443,8 +463,22 @@ def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
     for c in candidates:
         if c["symbol"] not in dedup or c["prelim_score"] > dedup[c["symbol"]]["prelim_score"]:
             dedup[c["symbol"]] = c
-    res = sorted(dedup.values(), key=lambda x: x["prelim_score"], reverse=True)
-    return res[:30]
+
+    for c in dedup.values():
+        c["degradability"] = c["prelim_score"]
+    pool, report = seedlib.select_pool(list(dedup.values()), seed_set)
+
+    print(f"    pool: {report['seeds_kept']} seeds + {report['discovered_kept']} discovered"
+          f" = {len(pool)}")
+    if report["seeds_missing"]:
+        unresolved = sorted(seed_set - {c["symbol"] for c in pool})
+        print(f"    WARNING: {report['seeds_missing']} curated seed(s) not resolved:"
+              f" {', '.join(unresolved)}")
+    if report["discovered_dropped_by_family_cap"]:
+        print(f"    family cap dropped {report['discovered_dropped_by_family_cap']} paralogue(s)")
+    if report["discovered_dropped_by_cap"]:
+        print(f"    below cap: {report['discovered_dropped_by_cap']} discovered candidate(s)")
+    return pool
 
 
 def enrich_candidate(cand: dict):
