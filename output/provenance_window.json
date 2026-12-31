@@ -1,0 +1,31 @@
+{
+  "started_utc": "2026-12-31T16:15:04+00:00",
+  "finished_utc": "2026-12-31T16:15:05+00:00",
+  "offline": false,
+  "sources": {
+    "E3 window": {
+      "calls": 1,
+      "partners": [
+        "CRBN",
+        "VHL",
+        "DCAF16",
+        "DCAF11",
+        "DCAF15",
+        "KLHDC2",
+        "KEAP1",
+        "FBXO22",
+        "RNF114",
+        "BIRC2",
+        "XIAP",
+        "MDM2",
+        "ASGR1",
+        "ASGR2",
+        "IGF2R",
+        "MRC1",
+        "SORT1",
+        "TREM2"
+      ],
+      "unroutable": 27
+    }
+  }
+}

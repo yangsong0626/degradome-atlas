@@ -1,0 +1,220 @@
+{
+ "data": [
+  {
+   "tissueSiteDetailId": "Adipose_Subcutaneous",
+   "median": 1.37466
+  },
+  {
+   "tissueSiteDetailId": "Adipose_Visceral_Omentum",
+   "median": 1.6965299999999999
+  },
+  {
+   "tissueSiteDetailId": "Adrenal_Gland",
+   "median": 0.85569
+  },
+  {
+   "tissueSiteDetailId": "Artery_Aorta",
+   "median": 0.819363
+  },
+  {
+   "tissueSiteDetailId": "Artery_Coronary",
+   "median": 1.33684
+  },
+  {
+   "tissueSiteDetailId": "Artery_Tibial",
+   "median": 0.42640200000000006
+  },
+  {
+   "tissueSiteDetailId": "Bladder",
+   "median": 0.977776
+  },
+  {
+   "tissueSiteDetailId": "Brain_Amygdala",
+   "median": 2.3758
+  },
+  {
+   "tissueSiteDetailId": "Brain_Anterior_cingulate_cortex_BA24",
+   "median": 4.87729
+  },
+  {
+   "tissueSiteDetailId": "Brain_Caudate_basal_ganglia",
+   "median": 2.09859
+  },
+  {
+   "tissueSiteDetailId": "Brain_Cerebellar_Hemisphere",
+   "median": 18.048
+  },
+  {
+   "tissueSiteDetailId": "Brain_Cerebellum",
+   "median": 16.7458
+  },
+  {
+   "tissueSiteDetailId": "Brain_Cortex",
+   "median": 6.44376
+  },
+  {
+   "tissueSiteDetailId": "Brain_Frontal_Cortex_BA9",
+   "median": 7.6395
+  },
+  {
+   "tissueSiteDetailId": "Brain_Hippocampus",
+   "median": 1.68904
+  },
+  {
+   "tissueSiteDetailId": "Brain_Hypothalamus",
+   "median": 3.4789
+  },
+  {
+   "tissueSiteDetailId": "Brain_Nucleus_accumbens_basal_ganglia",
+   "median": 2.32661
+  },
+  {
+   "tissueSiteDetailId": "Brain_Putamen_basal_ganglia",
+   "median": 1.8748799999999999
+  },
+  {
+   "tissueSiteDetailId": "Brain_Spinal_cord_cervical_c-1",
+   "median": 1.0639299999999998
+  },
+  {
+   "tissueSiteDetailId": "Brain_Substantia_nigra",
+   "median": 1.27231
+  },
+  {
+   "tissueSiteDetailId": "Breast_Mammary_Tissue",
+   "median": 1.4458600000000001
+  },
+  {
+   "tissueSiteDetailId": "Cells_Cultured_fibroblasts",
+   "median": 0.706716
+  },
+  {
+   "tissueSiteDetailId": "Cells_EBV-transformed_lymphocytes",
+   "median": 0.15646
+  },
+  {
+   "tissueSiteDetailId": "Cervix_Ectocervix",
+   "median": 1.8429200000000001
+  },
+  {
+   "tissueSiteDetailId": "Cervix_Endocervix",
+   "median": 1.90775
+  },
+  {
+   "tissueSiteDetailId": "Colon_Sigmoid",
+   "median": 0.9512120000000001
+  },
+  {
+   "tissueSiteDetailId": "Colon_Transverse",
+   "median": 0.689234
+  },
+  {
+   "tissueSiteDetailId": "Esophagus_Gastroesophageal_Junction",
+   "median": 0.830752
+  },
+  {
+   "tissueSiteDetailId": "Esophagus_Mucosa",
+   "median": 1.01865
+  },
+  {
+   "tissueSiteDetailId": "Esophagus_Muscularis",
+   "median": 0.8549370000000001
+  },
+  {
+   "tissueSiteDetailId": "Fallopian_Tube",
+   "median": 1.35598
+  },
+  {
+   "tissueSiteDetailId": "Heart_Atrial_Appendage",
+   "median": 0.405512
+  },
+  {
+   "tissueSiteDetailId": "Heart_Left_Ventricle",
+   "median": 0.179175
+  },
+  {
+   "tissueSiteDetailId": "Kidney_Cortex",
+   "median": 0.447191
+  },
+  {
+   "tissueSiteDetailId": "Kidney_Medulla",
+   "median": 0.7928890000000001
+  },
+  {
+   "tissueSiteDetailId": "Liver",
+   "median": 408.772
+  },
+  {
+   "tissueSiteDetailId": "Lung",
+   "median": 4.4134400000000005
+  },
+  {
+   "tissueSiteDetailId": "Minor_Salivary_Gland",
+   "median": 0.573685
+  },
+  {
+   "tissueSiteDetailId": "Muscle_Skeletal",
+   "median": 0.10916500000000001
+  },
+  {
+   "tissueSiteDetailId": "Nerve_Tibial",
+   "median": 0.9317280000000001
+  },
+  {
+   "tissueSiteDetailId": "Ovary",
+   "median": 1.00502
+  },
+  {
+   "tissueSiteDetailId": "Pancreas",
+   "median": 0.20203800000000002
+  },
+  {
+   "tissueSiteDetailId": "Pituitary",
+   "median": 2.60498
+  },
+  {
+   "tissueSiteDetailId": "Prostate",
+   "median": 1.51718
+  },
+  {
+   "tissueSiteDetailId": "Skin_Not_Sun_Exposed_Suprapubic",
+   "median": 2.60691
+  },
+  {
+   "tissueSiteDetailId": "Skin_Sun_Exposed_Lower_leg",
+   "median": 3.21543
+  },
+  {
+   "tissueSiteDetailId": "Small_Intestine_Terminal_Ileum",
+   "median": 1.05925
+  },
+  {
+   "tissueSiteDetailId": "Spleen",
+   "median": 3.1903099999999998
+  },
+  {
+   "tissueSiteDetailId": "Stomach",
+   "median": 0.830822
+  },
+  {
+   "tissueSiteDetailId": "Testis",
+   "median": 25.0688
+  },
+  {
+   "tissueSiteDetailId": "Thyroid",
+   "median": 5.1695400000000005
+  },
+  {
+   "tissueSiteDetailId": "Uterus",
+   "median": 1.48932
+  },
+  {
+   "tissueSiteDetailId": "Vagina",
+   "median": 1.38866
+  },
+  {
+   "tissueSiteDetailId": "Whole_Blood",
+   "median": 7.075189999999999
+  }
+ ]
+}

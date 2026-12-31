@@ -1,11 +1,15 @@
 {
-  "last_updated": "2026-12-23 16:42 UTC",
+  "last_updated": "2026-12-31 16:17 UTC",
   "previous_snapshot": null,
-  "current_snapshot": "snapshot_20261223_1642.csv",
-  "total_snapshots": 1,
+  "current_snapshot": "snapshot_20261231_1617.csv",
+  "total_snapshots": 3,
   "snapshot_list": [
-    "snapshot_20261223_1642.csv"
+    "snapshot_20261223_1642.csv",
+    "snapshot_20261231_1615.csv",
+    "snapshot_20261231_1617.csv"
   ],
   "alert_count": 0,
-  "alerts": []
+  "alerts": [],
+  "baseline_reset": true,
+  "scoring_version": "v4-coexpression-window"
 }
