@@ -1,0 +1,34 @@
+target,degrader_class,lead_asset,max_phase,sponsor,evidence_nct,note
+ESR1,PROTAC,vepdegestrant (ARV-471),3,Pfizer/Arvinas,NCT05654623,First PROTAC to read out a randomised Phase 3
+ESR1,monovalent SERD,"camizestrant; giredestrant; elacestrant; palazestrant; imlunestrant",3,multiple,NCT05952557,"Degrades ER but monovalent -- not bifunctional TPD; counted separately"
+AR,PROTAC/glue,BMS-986365 (CC-94676),3,BMS/Celgene,NCT06764485,Ligand-directed degrader
+AR,PROTAC,ARV-766 (luxdegalutamide),2,Novartis,NCT05067140,
+AR,undisclosed,"AZD9750; ONCT-534; AC176; TQB3201; QLH12016",2,multiple,NCT07336446,Crowded field: >=6 sponsors
+BTK,PROTAC,tacabrutideg (BGB-16673),3,BeOne Medicines,NCT06973187,Three Phase 3 trials running
+BTK,PROTAC,bexobrutideg (NX-5948),3,Nurix,NCT07516093,
+BTK,PROTAC,"NX-2127; ABBV-101; AC676",1,multiple,NCT04830137,
+KRAS,PROTAC,setidegrasib (ASP3082),3,Astellas,NCT07566052,KRAS G12D selective; Phase 3 in NSCLC and PDAC
+IKZF1,molecular glue (CELMoD),"mezigdomide; golcadomide; iberdomide",3,BMS,NCT06048250,IKZF1/IKZF3 degradation; lineage descends from IMiDs
+SMARCA2,PROTAC,"PRT3789; PRT7732",2,Prelude,NCT05639751,Synthetic lethal with SMARCA4 mutation
+SMARCA2,PROTAC,PLX-61639,1,Plexium,NCT07284186,
+STAT3,PROTAC,KT-333,1,Kymera,NCT05225584,Phase 1 completed
+STAT3,undisclosed,MDSY-1240,1,Medsyn Biopharma,NCT07899632,
+IRAK4,PROTAC,KT-474 (SAR444656),2,Sanofi/Kymera,NCT06058156,"Both Phase 2 trials TERMINATED (AD and HS)"
+IRAK4,undisclosed,BGB-45035,2,BeiGene,NCT07100938,Phase 2 in RA TERMINATED
+STAT6,PROTAC,KT-621,2,Kymera,NCT07323654,Oral; atopic dermatitis and asthma; the lead non-oncology degrader
+BCL2L1,PROTAC,DT2216,2,Dialectic,NCT06620302,BCL-XL; platelet-sparing by design
+CDK2,PROTAC,NKT3964,1,NiKang,NCT06586957,
+CDK4,PROTAC,NKT5097,1,NiKang,NCT07029399,CDK2/CDK4 dual degrader
+KAT6A,PROTAC,PRT13722,1,Prelude,NCT07905001,
+EGFR,PROTAC,CFT8919,1,Betta/C4,NCT06641609,EGFR L858R allosteric degrader
+EGFR,undisclosed,HSK40118,1,Haisco,NCT06050980,
+BRAF,PROTAC,CFT1946,1,C4 Therapeutics,NCT05668585,BRAF V600 degrader
+BRAF,undisclosed,"HSK42360; HSK42360-Na",1,Haisco,NCT06536400,
+ALK,molecular glue,TRI-611,2,TRIANA Biomedicines,NCT07491497,
+GSPT1,molecular glue,MRT-2359,2,Monte Rosa,NCT05546268,MYC-driven tumours via GSPT1
+BCL6,PROTAC,ARV-393,1,Arvinas,NCT06393738,
+RBM39,molecular glue,ST-01156,1,SEED Therapeutics,NCT07197554,
+BRD4,chaperone-mediated,RNK05047,2,Ranok,NCT05487170,CHAMP platform
+IRF5,PROTAC,KT-579,1,Kymera,NCT07412288,
+KIF18A,molecular glue,BBI-940,1,Boundless Bio,NCT07408089,"Listed as ""Kinesin Oral Molecular Degrader"""
+MYB,mRNA degrader,REM-422,2,Remix,NCT06118086,Degrades mRNA not protein -- adjacent modality
