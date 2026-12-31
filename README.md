@@ -206,6 +206,14 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
 - **Therapeutic-area organ maps are curated judgements**
   (`degradome_atlas/tissues.py`), validated against the GTEx v8 vocabulary but
   not against clinical PK. They are the most arguable input in the pipeline.
+- **A GTEx tissue is an anatomical organ, and toxicity often happens in a
+  compartment inside it that bulk sampling never covers.** The clearest case is
+  again `TGFBR1`: ALK5 immunohistochemistry localises to the heart *valves* and
+  not to the myocardium, and GTEx has no heart-valve tissue — this pipeline's
+  cardiovascular tox organ is `Heart_Left_Ventricle`, which is myocardium. For
+  that whole target class the tox side of the window measures a compartment
+  where the toxicity does not occur. No amount of window arithmetic fixes this;
+  it is recorded in `tissues.py` and in the audit.
 - **Bulk tissue cannot resolve cell type, and sometimes that is the whole
   question.** The clearest case in this release is `TGFBR1`: its anti-fibrotic
   effect is exerted in hepatic stellate cells while its valve toxicity is

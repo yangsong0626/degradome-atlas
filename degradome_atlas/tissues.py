@@ -11,6 +11,26 @@ against two *different* vocabularies at once: GTEx Portal IDs
 (``heart - left ventricle``) in another. Keyword lists written for one silently
 matched nothing in the other, and nothing failed loudly. Exact ID sets validated
 against :data:`GTEX_V8_TISSUES` make that class of bug a startup error.
+
+What this vocabulary cannot express
+-----------------------------------
+A GTEx tissue is an anatomical organ sampled in bulk. Toxicity frequently occurs
+in a compartment inside that organ which the sampling never covers, and no organ
+map can repair that.
+
+The worked example is TGFBR1/ALK5. Its dose-limiting toxicity is a heart *valve*
+lesion, and ALK5 immunohistochemistry localises to the valves and not to the
+myocardium (Anderton et al. 2011, Toxicol Pathol 39:916-24,
+doi:10.1177/0192623311416259). GTEx has no heart-valve tissue. The closest entry,
+``Heart_Left_Ventricle``, is myocardium -- so for this target class the tox side
+of the co-expression window measures a compartment where the toxicity does not
+happen. The window is still computed, because the alternative is to report
+nothing, but it does not speak to the valve risk.
+
+Before trusting a window, check that the toxicity you care about actually occurs
+in the tissue being sampled. Other known cases of the same shape: vascular
+endothelium (no GTEx tissue; arteries are sampled whole), and toxicities carried
+by a minority immune population inside a sampled organ.
 """
 
 from __future__ import annotations
