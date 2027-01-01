@@ -232,7 +232,24 @@ audit and are marked; see [`docs/audit_v3_to_v4.md`](docs/audit_v3_to_v4.md).
   routing class so that membrane and secreted targets are not ranked below every
   kinase on evidence they can never earn, but nothing corrects for attention
   bias itself. A genuinely degradable but understudied protein still scores low.
-- **Modality is assigned from where the protein normally lives, not from where
+- **Protein-class keyword rules are broad by construction.** Three of them were
+  each wrong for a whole enzyme family and each was carrying real score weight:
+  `(not is_enzyme)` made every receptor a scaffold, `"helicase"` in the scaffold
+  keyword list and `"dna-binding"` in the transcription-factor test each flagged
+  WRN, a helicase and exonuclease with no transcription keyword at all. Together
+  the latter two carried 0.25 of WRN's S_DoI and put it at Oncology #5; it is
+  #13 without them. The rules that remain are narrower but still keyword rules.
+- **Modality now follows a curated pathogenic species where one exists, and is
+  marked where one does not.** `degradome_atlas/species.py` carries eight
+  curated entries with citations. The previous version read
+  `if is_intracellular or pr_any`, where `pr_any` was true for any PROTAC
+  tractability bucket -- "Small Molecule Binder" included, which nearly every
+  target has -- so a secreted protein was routed to a cytosolic E3 because it
+  had a binder. 55 of 170 targets were annotated in both an intracellular and an
+  extracellular compartment and all 55 went to the UPS, PCSK9 among them. Mixed
+  annotations now carry an explicit `[species uncurated]` marker and are counted
+  per area.
+- **Modality was assigned from where the protein normally lives, not from where
   the pathogenic species is.** `parse_subcellular_modality` reads
   `subcellular_locations`, so NOTCH3 reads as a membrane receptor and is routed
   to a cytosolic E3 (RNF114). In CADASIL the species to clear is the shed,

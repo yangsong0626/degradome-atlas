@@ -1,12 +1,12 @@
 {
-  "started_utc": "2026-12-31T23:07:50+00:00",
-  "finished_utc": "2026-12-31T23:07:50+00:00",
+  "started_utc": "2027-01-01T02:05:18+00:00",
+  "finished_utc": "2027-01-01T02:05:18+00:00",
   "offline": false,
   "sources": {
     "GTEx target profiles": {
       "calls": 1,
-      "resolved": 167,
-      "requested": 170,
+      "resolved": 170,
+      "requested": 173,
       "failures": [
         "COXFA4",
         "GUCY1A1",

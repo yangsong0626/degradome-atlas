@@ -94,6 +94,29 @@ def published_commitments(ta_key: str) -> frozenset[str]:
     return PUBLISHED_COMMITMENTS.get(ta_key, frozenset())
 
 
+def protected_from_cap() -> frozenset[str]:
+    """Targets the discovered cap may not remove, without pulling them into an
+    area they were not found in.
+
+    Curating a pathogenic species changes a target's routing, hence its
+    degradability score, hence its position in the discovered cut: the first run
+    of the species layer dropped NOTCH3 and IL18 out of the atlas entirely --
+    silent truncation reappearing in a third place. Correcting a target's
+    modality must never be the thing that removes it.
+
+    But the cure has its own trap, and this module has now fallen into it twice:
+    adding these symbols to the per-area seed set made ``prefilter_and_prepare``
+    *fetch* them for every therapeutic area, so NOTCH3 appeared in all five and
+    MAPT turned up in MASH with a negative window. Exemption from the cap and
+    eligibility for an area are different things. This set grants only the
+    first: a protected target is kept where it was already a candidate, and is
+    never fetched into an area where it was not.
+    """
+    from degradome_atlas import species
+
+    return frozenset(species.PATHOGENIC_SPECIES)
+
+
 def family_of(symbol: str) -> str | None:
     """The paralogue family ``symbol`` belongs to, or None if it is not in one."""
     return _FAMILY_OF.get(symbol)
@@ -192,6 +215,7 @@ def select_pool(
     *,
     discovered_cap: int = DISCOVERED_CAP,
     family_cap: int = FAMILY_CAP,
+    protected: Iterable[str] | None = None,
 ) -> tuple[list[Mapping], dict[str, int]]:
     """Pick the therapeutic area's candidate pool.
 
@@ -204,6 +228,10 @@ def select_pool(
     ``candidates`` rows need ``symbol`` and ``degradability``.
     """
     seeds = set(seed_symbols)
+    # Protected targets are exempt from the cap but were never fetched into this
+    # area: they count here only if they are already among the candidates.
+    seeds |= {c["symbol"] for c in candidates
+              if c["symbol"] in set(protected or ())}
     kept: list[Mapping] = []
     seed_rows = [c for c in candidates if c["symbol"] in seeds]
     discovered = [c for c in candidates if c["symbol"] not in seeds]

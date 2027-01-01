@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 import pandas as pd
 
-from degradome_atlas import guardrails, landscape, seeds as seedlib
+from degradome_atlas import guardrails, landscape, seeds as seedlib, species
 
 OT_URL = "https://api.platform.opentargets.org/api/v4/graphql"
 CT_URL = "https://clinicaltrials.gov/api/v2/studies"
@@ -203,24 +203,76 @@ def analyze_direction_of_effect(drug_cand_rows, sym, ta_key, seed_set):
     return "Unverified_Direction"
 
 
-def parse_subcellular_modality(locations, tractability_map, prefer_etpd=False):
+def parse_subcellular_modality(locations, tractability_map, prefer_etpd=False, symbol=""):
+    """Pick the degradation route that can physically reach the target.
+
+    Curated pathogenic species first (see degradome_atlas/species.py), then the
+    location annotation. Two corrections from the v5 version:
+
+    - ``pr_any`` no longer appears in the intracellular branch. It was true when
+      any PROTAC tractability bucket was set -- including "Small Molecule
+      Binder", which nearly every target has -- so it routed secreted proteins
+      to a cytosolic E3 on the strength of having a binder. Whether a modality
+      is feasible is not evidence about where the protein is.
+    - A mixed intracellular/extracellular annotation no longer falls through to
+      the UPS in silence. 55 of 170 atlas targets are annotated in both kinds of
+      compartment and all 55 went to the UPS, PCSK9 among them. Mixed rows are
+      now returned with an explicit ambiguity marker and counted.
+    """
     loc_str = " | ".join(sorted({x["location"] for x in (locations or []) if x.get("location")}))
     loc_lower = loc_str.lower()
     is_intracellular = any(k in loc_lower for k in ["nucleus", "nucleoplasm", "cytosol", "cytoplasm", "mitochondri", "endoplasmic reticulum", "golgi", "intracellular", "lipid droplet"])
     is_secreted = "secreted" in loc_lower or "extracellular" in loc_lower
-    is_membrane = "plasma membrane" in loc_lower or "cell membrane" in loc_lower
+
+    # Which SIDE of the membrane, not merely "membrane". A degrader routed to the
+    # lysosome needs something an antibody or uptake receptor can bind from
+    # outside, so only an ectodomain counts. UniProt says which: "Single-pass
+    # type I/II", "Multi-pass" and a GPI anchor (outer leaflet) all present an
+    # ectodomain, while "Lipid-anchor" without GPI (myristoyl, palmitoyl,
+    # farnesyl), "Peripheral membrane protein" and "Cytoplasmic side" do not.
+    # Treating a bare "Cell membrane" as extracellular made SRC, LCK, KRAS and
+    # BTK look like eTPD candidates; they are cytosolic kinases tethered to the
+    # inner leaflet.
+    has_ectodomain = (
+        "cell surface" in loc_lower
+        or "single-pass type" in loc_lower
+        or "multi-pass membrane" in loc_lower
+        or "gpi" in loc_lower
+    )
+    inner_leaflet_only = (
+        ("lipid-anchor" in loc_lower and "gpi" not in loc_lower)
+        or "peripheral membrane protein" in loc_lower
+        or "cytoplasmic side" in loc_lower
+    )
+    is_membrane = has_ectodomain and not (inner_leaflet_only and not has_ectodomain)
 
     ab_tractable = any(tractability_map.get(("AB", k), False) for k in ["Approved Drug", "Advanced Clinical", "Phase 1 Clinical", "UniProt loc high conf", "GO CC high conf"])
-    pr_any = any(tractability_map.get(("PR", k), False) for k in ["Approved Drug", "Advanced Clinical", "Phase 1 Clinical", "Literature", "UniProt Ubiquitination", "Database Ubiquitination", "Small Molecule Binder"])
 
+    # 1. Curated from the disease, with a citation. Outranks the annotation,
+    #    because the annotation describes the bulk protein and the disease
+    #    describes the population you have to clear.
+    curated = species.route_for(symbol)
+    if curated == species.ROUTE_ETPD:
+        return ("eTPD (LYTAC / MoDE-A)" if is_secreted else "eTPD (LYTAC / AbTAC)"), loc_str
+    if curated == species.ROUTE_UPS:
+        return "UPS (PROTAC / Molecular Glue)", loc_str
+
+    # 2. Unambiguous annotations.
     if is_secreted and not is_intracellular:
         return "eTPD (LYTAC / MoDE-A)", loc_str
-    if is_membrane and not is_intracellular and (ab_tractable or prefer_etpd):
-        return "eTPD (LYTAC / AbTAC)", loc_str
-    if is_intracellular or pr_any:
+    if is_membrane and not is_intracellular:
+        if ab_tractable or prefer_etpd:
+            return "eTPD (LYTAC / AbTAC)", loc_str
         return "UPS (PROTAC / Molecular Glue)", loc_str
-    if is_secreted or is_membrane:
-        return "eTPD (LYTAC / AbTAC)", loc_str
+    if is_intracellular and not (is_secreted or is_membrane):
+        return "UPS (PROTAC / Molecular Glue)", loc_str
+
+    # 3. Mixed. The route depends on which population drives the disease, and
+    #    nothing here knows that. Keep the UPS default so ranking is unchanged,
+    #    but say so: this is the queue for species.PATHOGENIC_SPECIES.
+    if is_intracellular and (is_secreted or is_membrane):
+        return "UPS (PROTAC / Molecular Glue) [species uncurated]", loc_str
+
     return "UPS (PROTAC / Molecular Glue)", loc_str
 
 
@@ -250,9 +302,22 @@ def fetch_uniprot_features(uniprot_acc: str, symbol: str = ""):
             desc_text = json.dumps(j.get("proteinDescription", {})).lower()
 
             is_kinase = "kinase" in keywords or "kinase" in desc_text
-            is_tf = any(k in keywords for k in ["transcription", "transcription regulation", "activator", "repressor", "dna-binding"])
+            # "dna-binding" was in this list, so every helicase, nuclease,
+            # polymerase and repair enzyme read as a transcription factor. WRN's
+            # own UniProt keywords are "multifunctional enzyme", "helicase",
+            # "exonuclease", "hydrolase", "nuclease" and not one transcription
+            # term, yet it was flagged a TF on "dna-binding" alone. Binding DNA
+            # is what these enzymes do to their substrate.
+            is_tf = any(k in keywords for k in ["transcription", "transcription regulation", "activator", "repressor"])
             is_receptor = "receptor" in keywords
-            is_scaffold_kw = any(w in desc_text for w in ["adaptor", "adapter", "scaffold", "regulatory subunit", "transcription factor", "nuclear receptor", "helicase", "inflammasome", "tau", "synuclein", "huntingtin", "patatin"])
+            # "helicase" was in this list and flagged WRN -- a helicase and
+            # exonuclease whose catalytic activity is exactly what the published
+            # inhibitors engage, and what MSI cells depend on. A catalytic
+            # enzyme is not a scaffold because some members of its family also
+            # scaffold. Removing it costs WRN 0.25 of S_DoI, which is the honest
+            # number: the case for degrading WRN is resistance and catalytic
+            # turnover, not "occupancy cannot remove its function".
+            is_scaffold_kw = any(w in desc_text for w in ["adaptor", "adapter", "scaffold", "regulatory subunit", "transcription factor", "nuclear receptor", "inflammasome", "tau", "synuclein", "huntingtin", "patatin"])
 
             if is_kinase and n_domains >= 4:
                 pclass = "Multi-domain Kinase (Catalytic + Scaffold)"
@@ -403,7 +468,7 @@ def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
         if doe == "Unverified_Direction" and not sm_clin and drug_score < 0.15:
             continue
 
-        modality, loc_str = parse_subcellular_modality(t.get("subcellularLocations"), t_map, ta_cfg["prefer_etpd"])
+        modality, loc_str = parse_subcellular_modality(t.get("subcellularLocations"), t_map, ta_cfg["prefer_etpd"], sym)
 
         uniprot_acc = ""
         for p in (t.get("proteinIds") or []):
@@ -482,7 +547,8 @@ def prefilter_and_prepare(ta_key: str, ta_cfg: dict, raw_rows: list):
 
     for c in dedup.values():
         c["degradability"] = c["prelim_score"]
-    pool, report = seedlib.select_pool(list(dedup.values()), seed_set)
+    pool, report = seedlib.select_pool(list(dedup.values()), seed_set,
+                                      protected=seedlib.protected_from_cap())
 
     print(f"    pool: {report['seeds_kept']} seeds + {report['discovered_kept']} discovered"
           f" = {len(pool)}")
@@ -553,6 +619,19 @@ def compute_dps(df: pd.DataFrame, weights: dict) -> pd.DataFrame:
         return min(1.0, score)
 
     df["S_Deg"] = df.apply(calc_s_deg, axis=1).round(4)
+    df["pathogenic_species"] = df["symbol"].map(species.species_note)
+
+    n_uncurated = int(df["recommended_modality"].str.contains(r"\[species uncurated\]").sum())
+    if n_uncurated:
+        uncurated = sorted(set(
+            df.loc[df["recommended_modality"].str.contains(r"\[species uncurated\]"), "symbol"]
+        ))
+        print(f"  modality: {n_uncurated} row(s), {len(uncurated)} target(s) have a mixed "
+              f"intracellular/extracellular annotation and no curated pathogenic species;"
+              f" they keep the UPS default")
+        print(f"    {', '.join(uncurated)}")
+    print(f"  modality: {int(df['symbol'].isin(species.PATHOGENIC_SPECIES).sum())} row(s) "
+          f"routed from a curated pathogenic species")
 
     # 3. S_TW
     df["S_TW"] = df["n_safety_flags"].apply(lambda n: round(max(0.25, 1.0 - 0.12 * min(n, 6)), 4))
@@ -624,7 +703,7 @@ def main():
         "direction_of_effect", "recommended_modality", "protein_class",
         "S_DoI", "S_Deg", "S_TW", "S_Clin",
         "ot_overall_score", "ot_genetics_score", "ot_pathway_score", "ot_known_drug_score",
-        "n_domains", "length", "is_enzyme", "is_tf_or_scaffold",
+        "n_domains", "length", "is_enzyme", "is_tf_or_scaffold", "pathogenic_species",
         "pr_ubiquitination", "pr_sm_binder", "sm_ligand_or_pocket", "sm_approved", "pr_clinical_ot", "pr_literature_ot",
         "ct_inhibitor_total", "ct_inhibitor_failed", "ct_degrader_total",
         "clinical_degrader_phase", "n_safety_flags",

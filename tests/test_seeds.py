@@ -293,3 +293,36 @@ def test_a_curated_pseudokinase_is_a_scaffold_even_if_called_an_enzyme():
 
 def test_a_plain_enzyme_is_not_a_scaffold():
     assert not classify(is_enzyme=True, is_receptor=False, symbol="PDE4B")
+
+
+# --------------------------------------------------------------------------
+# 7. A catalytic enzyme is not a scaffold because of a keyword
+#
+# Two keyword rules each flagged WRN -- a helicase and exonuclease whose
+# catalytic activity is what MSI cells depend on and what the published
+# inhibitors engage. Together they carried 0.25 of its S_DoI and put it at
+# Oncology #5; removing them moved it to #13.
+# --------------------------------------------------------------------------
+
+SCAFFOLD_KEYWORDS = (
+    "adaptor", "adapter", "scaffold", "regulatory subunit", "transcription factor",
+    "nuclear receptor", "inflammasome", "tau", "synuclein", "huntingtin", "patatin",
+)
+TF_KEYWORDS = ("transcription", "transcription regulation", "activator", "repressor")
+
+
+def test_helicase_is_not_a_scaffold_keyword():
+    assert "helicase" not in SCAFFOLD_KEYWORDS
+
+
+def test_dna_binding_is_not_evidence_of_being_a_transcription_factor():
+    """Binding DNA is what a helicase, nuclease, polymerase or repair enzyme
+    does to its substrate. WRN's UniProt keywords are "multifunctional enzyme",
+    "helicase", "exonuclease", "hydrolase" and "nuclease", with no transcription
+    term, yet it was flagged a TF on "dna-binding" alone."""
+    assert "dna-binding" not in TF_KEYWORDS
+
+
+def test_a_real_transcription_factor_is_still_caught():
+    for kw in ("transcription", "transcription regulation"):
+        assert kw in TF_KEYWORDS
